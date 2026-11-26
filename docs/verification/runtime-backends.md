@@ -2115,6 +2115,34 @@ ok - agent get distinguishes leftover-shell (dead/no-agent) from live idle Pi
 ok - pane get agent_status lag cannot keep an exited occupant classified alive
 ```
 
+The same guard also reads those real panes through `bin/fm-crew-state.sh`, the reader a supervisor trusts for a worker's current state.
+Herdr answers `agent_not_found` both for a pane whose Pi exited and for a pane whose Pi is still starting, so `fm-crew-state.sh` treats the no-agent answer as an exited worker only while `herdr pane process-info` shows a shell-only pane.
+Measured 2026-11-26 on Herdr 0.9.5 with Pi 1.6.0 in an isolated `fm-lab-` session, sampling a fresh pane from the moment a real Pi launch was typed:
+
+```text
+shell-only: process=shell recovery=dead agent=-/agent_not_found
+t+0.04s process=other recovery=dead agent=-/agent_not_found
+t+0.25s process=agent recovery=unreadable agent=pi/unknown
+t+3.59s process=agent recovery=alive agent=pi/working
+```
+
+The first launch sample is the shape a stale-seed guard cannot tell from an exit by registration alone: no registration and a `dead` recovery read, but a running foreground process.
+The guard asserts that a launch held for several seconds before Pi starts reads working throughout, that a live idle Pi and an active turn read working, that a `/quit` and a SIGKILL each read as an exited agent over a fresh seed and a stale `working:` event, and that a terminal declaration, an open decision, a blocker, and a declared wait keep their own state after the exit.
+It also asserts that a failed registration read or a failed process view reads as ambiguous, never as an exited worker, and that an unacknowledged steering record is left untouched.
+
+```sh
+tests/fm-backend-herdr-agent-exit-shell-e2e.test.sh
+```
+
+```text
+ok - agent get distinguishes leftover-shell (dead/no-agent) from live idle Pi
+ok - pane get agent_status lag cannot keep an exited occupant classified alive
+ok - crew-state keeps a slow launch, a live idle Pi, and an active turn working
+ok - crew-state reads an exited Pi as agent gone over a fresh seed and a stale working event
+ok - crew-state keeps terminal outcomes, open decisions, blockers, and declared waits after exit
+ok - crew-state treats a failed registration or process read as ambiguous, never as death
+```
+
 ### Endpoint recovery classification
 
 Measured 2026-09-10 on macOS aarch64 against Herdr 0.9.0 (protocol 22) in an isolated `fm-lab-` session.

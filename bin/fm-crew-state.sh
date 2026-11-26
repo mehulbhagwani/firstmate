@@ -226,8 +226,13 @@
 #      usage-limit error or a quit) reads unknown · none before a stale busy
 #      record, an untouched launch seed, or a non-terminal status log can report
 #      working; a valid terminal done/failed declaration is still preserved,
-#      including the ship-done check above. Secondmates skip this
-#      readable-endpoint check; their routed status log answers instead.
+#      including the ship-done check above, and so is a still-open
+#      needs-decision, a blocker, or a declared paused wait, which keeps its own
+#      state with the agent-gone fact appended to its detail. On herdr a pane
+#      with no registration counts as agent-free only while its process view is
+#      shell-only, because a harness that is still starting is unregistered but
+#      not gone. Secondmates skip this readable-endpoint check; their routed
+#      status log answers instead.
 #
 # Read-only and side-effect free. Always exits 0 on a successful read regardless
 # of state; exit 2 only on a usage error (no id).
@@ -441,6 +446,11 @@ pane_readable() {  # <target>
 # foreground command is a shell so a transient process-table read cannot turn a
 # live agent into a dead one; Herdr and Rex own that distinction in their
 # classifiers.
+# Herdr's recovery-grade `dead` also covers a pane with no registration yet, and
+# a harness that is still starting reads exactly that way: its process is up
+# several seconds before Herdr registers it (measured with a real Pi launch,
+# docs/verification/runtime-backends.md). The pane's process view separates the
+# two, so a Herdr `dead` counts only while that view is shell-only.
 # A dead agent must outrank stale busy or status-log evidence, but every
 # ambiguous, unreadable, or unverified result preserves the existing fallback.
 crew_agent_gone() {
@@ -459,9 +469,15 @@ crew_agent_gone() {
   esac
   state=$(fm_backend_agent_state "$TASK_BACKEND" "$BACKEND_TARGET")
   case "$state" in
-    dead|missing) return 0 ;;
+    missing) return 0 ;;
+    dead) ;;
     *) return 1 ;;
   esac
+  if [ "$TASK_BACKEND" = herdr ]; then
+    fm_backend_herdr_parse_target "$BACKEND_TARGET" || return 1
+    [ "$(fm_backend_herdr_pane_process_state "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE")" = shell ] || return 1
+  fi
+  return 0
 }
 # crew_busy_verdict: the crew's semantic busy state from the one contract
 # owner (bin/fm-busy-lib.sh), as "<busy|idle|unknown> <source>". A converted
@@ -1638,8 +1654,10 @@ fi
 # A readable shell-only endpoint is an agent-free worker, not an idle worker.
 # Do this before accepting either a stale semantic busy record or the status log,
 # while leaving secondmate liveness to its routed status contract below. A
-# terminal declaration is the exception: once the harness is positively gone,
-# preserve a valid ship/scout outcome instead of losing it to the death verdict.
+# declaration that outlives the agent is the exception: once the harness is
+# positively gone, preserve a valid ship/scout outcome and a still-open decision,
+# blocker, or declared wait instead of losing it to the death verdict. A stale
+# `working:` event is not such a declaration, so it falls through to the verdict.
 if [ "$KIND" != secondmate ] && crew_agent_gone; then
   case "$LOG_VERB" in
     "done")
@@ -1650,6 +1668,12 @@ if [ "$KIND" != secondmate ] && crew_agent_gone; then
       ;;
     failed)
       emit failed status-log "$(status_line_note "$LOG_LINE")"
+      ;;
+  esac
+  LOG_STATE=$(map_log_state "$LOG_LINE")
+  case "$LOG_STATE" in
+    parked|blocked|paused)
+      emit "$LOG_STATE" status-log "$(status_line_note "$LOG_LINE")${SEP}agent gone, pane shell remains"
       ;;
   esac
   emit unknown none "backend target gone: $BACKEND_TARGET (agent gone, pane shell remains)"

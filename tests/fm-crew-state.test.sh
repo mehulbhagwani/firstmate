@@ -296,6 +296,7 @@ case "${1:-}" in
         case "${FM_FAKE_HERDR_PROCESS:-agent}" in
           agent) printf '{"result":{"type":"pane_process_info","process_info":{"pane_id":"%s","shell_pid":%s,"foreground_process_group_id":424242,"foreground_processes":[{"pid":424242,"name":"claude","argv0":"claude"}]}}}\n' "$pane" "${FM_FAKE_HERDR_SHELL_PID:-$PPID}" ;;
           shell) printf '{"result":{"type":"pane_process_info","process_info":{"pane_id":"%s","shell_pid":%s,"foreground_process_group_id":%s,"foreground_processes":[{"pid":%s,"name":"zsh","argv0":"zsh","argv":["-zsh"]}]}}}\n' "$pane" "${FM_FAKE_HERDR_SHELL_PID:-$PPID}" "${FM_FAKE_HERDR_SHELL_PID:-$PPID}" "${FM_FAKE_HERDR_SHELL_PID:-$PPID}" ;;
+          other) printf '{"result":{"type":"pane_process_info","process_info":{"pane_id":"%s","shell_pid":%s,"foreground_process_group_id":424243,"foreground_processes":[{"pid":424243,"name":"sleep","argv0":"sleep"}]}}}\n' "$pane" "${FM_FAKE_HERDR_SHELL_PID:-$PPID}" ;;
         esac
         exit 0 ;;
     esac ;;
@@ -3031,6 +3032,127 @@ test_no_run_terminal_status_survives_agent_free_pane() {
   out=$(run_crew_state "$d" mate)
   assert_not_contains "$out" "agent gone, pane shell remains" "a secondmate skips the readable-endpoint agent-gone check"
   pass "terminal outcomes survive an agent-free pane and secondmates skip the check"
+}
+
+# Herdr answers `agent_not_found` both for a pane whose agent exited and for a
+# pane whose harness is still starting and has not registered yet. A real Pi
+# launch measured the second shape for several seconds, so the no-agent answer
+# alone is not death. The pane's own process view decides: a running foreground
+# process (harness or not) is a healthy launch window, an unreadable view is
+# ambiguous, and only a shell-only view is agent-free. In every non-gone case the
+# untouched launch seed keeps its ordinary reading.
+test_no_run_herdr_unregistered_launch_window_is_not_agent_gone() {
+  command -v jq >/dev/null 2>&1 || { pass "herdr launch-window test skipped without jq"; return; }
+  reset_fakes
+  local d; d=$(new_case herdr-launch-window)
+  make_repo_on_branch "$d/wt" fm/feat-herdr-launch
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/feat-herdr-launch.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=scout" \
+    "backend=herdr" "harness=pi"
+  printf 'working [at=1]: starting\n' > "$d/state/feat-herdr-launch.status"
+  "$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-launch >/dev/null
+  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_HUSK=1
+  local view out
+  for view in other agent; do
+    FM_FAKE_HERDR_PROCESS=$view
+    out=$(run_crew_state "$d" feat-herdr-launch)
+    assert_contains "$out" "state: working" "an unregistered launch with a $view foreground reads working"
+    assert_not_contains "$out" "agent gone" "an unregistered launch with a $view foreground is not agent gone"
+  done
+  FM_FAKE_HERDR_PROCESS=unreadable
+  out=$(run_crew_state "$d" feat-herdr-launch)
+  assert_not_contains "$out" "agent gone" "an unreadable process view is ambiguous, never positive death"
+  FM_FAKE_HERDR_PROCESS=shell
+  out=$(run_crew_state "$d" feat-herdr-launch)
+  assert_contains "$out" "agent gone, pane shell remains" "the same pane with a shell-only view is agent gone"
+  assert_not_contains "$out" "state: working" "a shell-only view must not read working from the untouched seed"
+  pass "herdr no-agent reads agent gone only while the pane process view is shell-only"
+}
+
+# Ambiguous transport: when herdr's own agent read cannot be parsed, the death
+# evidence is missing, so the seed's ordinary reading stands.
+test_no_run_herdr_unparseable_agent_read_is_not_agent_gone() {
+  command -v jq >/dev/null 2>&1 || { pass "herdr ambiguous-read test skipped without jq"; return; }
+  reset_fakes
+  local d; d=$(new_case herdr-ambiguous)
+  make_repo_on_branch "$d/wt" fm/feat-herdr-ambiguous
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/feat-herdr-ambiguous.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=scout" \
+    "backend=herdr" "harness=pi"
+  printf 'working [at=1]: x\n' > "$d/state/feat-herdr-ambiguous.status"
+  "$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-ambiguous >/dev/null
+  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_HUSK=0
+  FM_FAKE_HERDR_AGENT_STATUS=""
+  FM_FAKE_HERDR_PROCESS=shell
+  local out; out=$(run_crew_state "$d" feat-herdr-ambiguous)
+  assert_not_contains "$out" "agent gone" "an unparseable agent read is not positive death evidence"
+  pass "an unparseable herdr agent read never reads as agent gone"
+}
+
+# A declaration that outlives its agent keeps its own state: an open decision is
+# parked, a blocker is blocked, a declared wait is paused, each with the
+# agent-gone fact appended. A stale working event, and a decision a later
+# resolved line closed, are not such declarations.
+test_no_run_open_declarations_survive_agent_free_pane() {
+  command -v jq >/dev/null 2>&1 || { pass "herdr declaration test skipped without jq"; return; }
+  reset_fakes
+  local d; d=$(new_case herdr-declarations)
+  make_repo_on_branch "$d/wt" fm/feat-herdr-decl
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/feat-herdr-decl.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=scout" \
+    "backend=herdr" "harness=pi"
+  "$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-decl >/dev/null
+  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_HUSK=1
+  FM_FAKE_HERDR_PROCESS=shell
+  local out
+  printf 'working [at=1]: x\nneeds-decision [at=2] [key=q1]: choose A or B\n' > "$d/state/feat-herdr-decl.status"
+  out=$(run_crew_state "$d" feat-herdr-decl)
+  assert_contains "$out" "state: parked" "an open decision keeps its state after the agent exits"
+  assert_contains "$out" "choose A or B" "the open decision's own text is kept"
+  assert_contains "$out" "agent gone, pane shell remains" "the agent-gone fact is appended to the decision"
+  printf 'working [at=1]: x\nblocked [at=2]: waiting for a credential\n' > "$d/state/feat-herdr-decl.status"
+  out=$(run_crew_state "$d" feat-herdr-decl)
+  assert_contains "$out" "state: blocked" "a blocker keeps its state after the agent exits"
+  assert_contains "$out" "agent gone, pane shell remains" "the agent-gone fact is appended to the blocker"
+  printf 'working [at=1]: x\npaused [at=2]: waiting for upstream CI until 2099-01-01T00:00Z\n' > "$d/state/feat-herdr-decl.status"
+  out=$(run_crew_state "$d" feat-herdr-decl)
+  assert_contains "$out" "state: paused" "a declared wait keeps its state after the agent exits"
+  assert_contains "$out" "waiting for upstream CI" "the declared wait's own reason is kept"
+  assert_contains "$out" "agent gone, pane shell remains" "the agent-gone fact is appended to the wait"
+  printf 'working [at=1]: x\nneeds-decision [at=2] [key=q1]: choose A or B\nresolved [at=3] [key=q1]: A\n' > "$d/state/feat-herdr-decl.status"
+  out=$(run_crew_state "$d" feat-herdr-decl)
+  assert_contains "$out" "state: unknown" "a resolved decision no longer outranks the agent-gone verdict"
+  assert_not_contains "$out" "state: parked" "a resolved decision is not an open hold"
+  printf 'working [at=1]: still going\n' > "$d/state/feat-herdr-decl.status"
+  out=$(run_crew_state "$d" feat-herdr-decl)
+  assert_contains "$out" "state: unknown" "a stale working event does not outrank the agent-gone verdict"
+  pass "open decisions, blockers, and declared waits survive an agent-free pane; stale working does not"
+}
+
+# An executing validation run is authoritative whatever the pane shows: the
+# pipeline owns the branch, so a shell-only pane there is not an exited worker.
+test_active_run_outranks_agent_free_pane() {
+  command -v jq >/dev/null 2>&1 || { pass "herdr validation-precedence test skipped without jq"; return; }
+  reset_fakes
+  local d; d=$(new_case herdr-run-precedence)
+  make_repo_on_branch "$d/wt" fm/feat-herdr-run
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/feat-herdr-run.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=ship" \
+    "backend=herdr" "harness=pi"
+  printf 'working [at=1]: validating\n' > "$d/state/feat-herdr-run.status"
+  "$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-run >/dev/null
+  FM_FAKE_AXI_STATUS="$(run_running fm/feat-herdr-run)"
+  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_HUSK=1
+  FM_FAKE_HERDR_PROCESS=shell
+  local out; out=$(run_crew_state "$d" feat-herdr-run)
+  assert_contains "$out" "state: working" "an executing run outranks an agent-free pane"
+  assert_contains "$out" "source: run-step" "the run step, not the pane, answers"
+  assert_not_contains "$out" "agent gone" "an executing run is not reported as an exited worker"
+  pass "an executing validation run outranks the agent-gone verdict"
 }
 
 # Regression (2026-07 herdr false-surface incident, now solved semantically):
@@ -6901,6 +7023,10 @@ test_no_run_herdr_alive_with_failed_read_stays_live
 test_no_run_herdr_husk_dead_still_reads_gone
 test_no_run_agent_free_herdr_pane_does_not_use_stale_state
 test_no_run_terminal_status_survives_agent_free_pane
+test_no_run_herdr_unregistered_launch_window_is_not_agent_gone
+test_no_run_herdr_unparseable_agent_read_is_not_agent_gone
+test_no_run_open_declarations_survive_agent_free_pane
+test_active_run_outranks_agent_free_pane
 test_no_run_herdr_idle_agent_status_outranked_by_record
 test_no_run_herdr_idle_agent_status_and_idle_record_stays_idle
 test_no_run_idle_pane_uses_log
