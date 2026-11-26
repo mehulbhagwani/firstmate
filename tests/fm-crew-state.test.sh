@@ -2972,6 +2972,67 @@ test_no_run_herdr_husk_dead_still_reads_gone() {
   pass "a husk pane (agent gone) still reads gone for reclaim"
 }
 
+# A provider-limit crash or a /quit leaves the pane's shell, the untouched
+# launch seed (or a stale lifecycle record), and the last `working:` event
+# together. The endpoint is readable and positively agent-free, so none of the
+# three may report the worker as working. The same pane with a live harness
+# process is the control: it keeps the ordinary fallback.
+test_no_run_agent_free_herdr_pane_does_not_use_stale_state() {
+  command -v jq >/dev/null 2>&1 || { pass "herdr agent-free test skipped without jq"; return; }
+  reset_fakes
+  local d; d=$(new_case herdr-agent-free)
+  make_repo_on_branch "$d/wt" fm/feat-herdr-free
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/feat-herdr-free.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=scout" \
+    "backend=herdr" "harness=pi"
+  printf 'working [at=1]: writing the report\n' > "$d/state/feat-herdr-free.status"
+  "$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-free >/dev/null
+  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_HUSK=1
+  FM_FAKE_HERDR_PROCESS=shell
+  local out; out=$(run_crew_state "$d" feat-herdr-free)
+  assert_contains "$out" "state: unknown" "an agent-free pane with a fresh seed and a working event is not working"
+  assert_contains "$out" "agent gone, pane shell remains" "the verdict names the agent-free pane"
+  assert_not_contains "$out" "state: working" "the untouched launch seed must not outrank positive no-agent evidence"
+  FM_FAKE_HERDR_HUSK=0
+  FM_FAKE_HERDR_AGENT_STATUS=idle
+  FM_FAKE_HERDR_PROCESS=agent
+  out=$(run_crew_state "$d" feat-herdr-free)
+  assert_contains "$out" "state: working" "the same seed over a live harness keeps the ordinary reading"
+  pass "an agent-free herdr pane ignores the stale seed and working event, and a live harness does not"
+}
+
+# A harness that exits after a terminal declaration leaves only its shell. That
+# declaration is a durable outcome and must survive the agent-gone verdict. A
+# secondmate is exempt from the readable-endpoint check altogether: its routed
+# status log answers instead.
+test_no_run_terminal_status_survives_agent_free_pane() {
+  command -v jq >/dev/null 2>&1 || { pass "herdr terminal-outcome test skipped without jq"; return; }
+  reset_fakes
+  local d; d=$(new_case herdr-terminal)
+  make_repo_on_branch "$d/wt" fm/feat-herdr-terminal
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/feat-herdr-terminal.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=scout" \
+    "backend=herdr" "harness=pi"
+  "$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-terminal >/dev/null
+  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_HUSK=1
+  FM_FAKE_HERDR_PROCESS=shell
+  printf 'working [at=1]: x\ndone [at=2]: report saved\n' > "$d/state/feat-herdr-terminal.status"
+  local out; out=$(run_crew_state "$d" feat-herdr-terminal)
+  assert_contains "$out" "state: done" "a scout done declaration survives its exited agent"
+  assert_contains "$out" "report saved" "the declaration's own note is kept"
+  printf 'working [at=1]: x\nfailed [at=2]: provider refused\n' > "$d/state/feat-herdr-terminal.status"
+  out=$(run_crew_state "$d" feat-herdr-terminal)
+  assert_contains "$out" "state: failed" "a failed declaration survives its exited agent"
+  fm_write_meta "$d/state/mate.meta" "window=default:w1:p3" "worktree=$d/wt" "kind=secondmate" \
+    "backend=herdr" "harness=pi"
+  printf 'working [at=1]: serving the queue\n' > "$d/state/mate.status"
+  out=$(run_crew_state "$d" mate)
+  assert_not_contains "$out" "agent gone, pane shell remains" "a secondmate skips the readable-endpoint agent-gone check"
+  pass "terminal outcomes survive an agent-free pane and secondmates skip the check"
+}
+
 # Regression (2026-07 herdr false-surface incident, now solved semantically):
 # herdr's agent.get reports generation state ("working" only while the model is
 # actively streaming - docs/herdr-backend.md "Busy state"), not "this crew's
@@ -6838,6 +6899,8 @@ test_no_run_herdr_unknown_uses_backend_capture
 test_no_run_herdr_cli_failure_reads_unreachable_not_gone
 test_no_run_herdr_alive_with_failed_read_stays_live
 test_no_run_herdr_husk_dead_still_reads_gone
+test_no_run_agent_free_herdr_pane_does_not_use_stale_state
+test_no_run_terminal_status_survives_agent_free_pane
 test_no_run_herdr_idle_agent_status_outranked_by_record
 test_no_run_herdr_idle_agent_status_and_idle_record_stays_idle
 test_no_run_idle_pane_uses_log
