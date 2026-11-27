@@ -2290,6 +2290,48 @@ test_terminal_stale_surfaced() {
   pass "a stale pane sitting on a terminal status is surfaced (queue + exit)"
 }
 
+# Completion delivery identity must survive cosmetic pane redraws and watcher
+# replacement without suppressing the first result or a subsequent failure.
+test_completed_status_ignores_footer_redraws_after_delivery() {
+  local dir state fakebin out capture window key pid round text
+  dir=$(make_case completed-footer); state="$dir/state"; fakebin="$dir/fakebin"
+  out="$dir/watch.out"; capture="$dir/pane.txt"; window='test:fm-completed'
+  key=$(watch_window_key "$window")
+  printf 'window=%s\nkind=ship\n' "$window" > "$state/completed.meta"
+  printf 'done: clean branch ready for review\n' > "$state/completed.status"
+  printf 'ready, footer 0' > "$capture"
+  watch_bg "$state" "$fakebin" "$out" env FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture"
+  pid=$!
+  wait_for_exit "$pid" 100 || fail "initial completion did not surface"
+  grep -F 'signal:' "$out" >/dev/null || fail "initial completion was not delivered by signal"
+  ack_stopped_cycle "$state" >/dev/null || fail "could not acknowledge initial completion"
+  for round in 1 2 3; do
+    text="ready, footer $round"
+    printf '%s' "$text" > "$capture"
+    hash_text "$text" > "$state/.hash-$key"
+    printf '1\n' > "$state/.count-$key"
+    watch_bg "$state" "$fakebin" "$out" env FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture"
+    pid=$!
+    if ! wait_poll_cycle "$state" "$pid"; then
+      reap "$pid"
+      fail "completed status re-alerted for footer $round: $(cat "$out")"
+    fi
+    [ ! -s "$out" ] || { reap "$pid"; fail "completed footer emitted a wake"; }
+    reap "$pid"
+    ack_stopped_cycle "$state" >/dev/null || fail "could not acknowledge intentional stop"
+  done
+  printf 'failed: later validation failed\n' >> "$state/completed.status"
+  prime_status_seen "$state" "$state/completed.status"
+  printf 'new failure footer' > "$capture"
+  hash_text 'new failure footer' > "$state/.hash-$key"
+  printf '1\n' > "$state/.count-$key"
+  watch_bg "$state" "$fakebin" "$out" env FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture"
+  pid=$!
+  wait_for_exit "$pid" 100 || fail "later failure was hidden by completion deduplication"
+  grep -F "stale: $window" "$out" >/dev/null || fail "later failure did not retain stale backstop"
+  pass "delivered completion ignores footer redraws, but later failure still surfaces"
+}
+
 # --- stale pane, STALE terminal status overridden by an active run: absorbed ---
 # Regression for the 2026-07 herdr false-surface incidents: a crew's own status
 # log gets no new entry once firstmate hands it to a no-mistakes validation
@@ -3601,6 +3643,7 @@ fm_test_run \
   test_unreadable_status_reports_once_per_file_state \
   test_permission_recovery_surfaces_preserved_status \
   test_terminal_stale_surfaced \
+  test_completed_status_ignores_footer_redraws_after_delivery \
   test_stale_terminal_status_overridden_by_active_run \
   test_nonterminal_stale_provably_working_absorbed_then_escalated \
   test_wedge_escalation_marks_demand_deep_inspection_after_threshold \
