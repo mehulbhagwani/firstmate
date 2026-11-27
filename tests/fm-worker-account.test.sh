@@ -757,6 +757,72 @@ test_codex_account_list_leaves_secondmates_alone() {
   pass "a Codex list never chooses a secondmate's account and refuses --account for one"
 }
 
+test_pi_account_lists() {
+  local harness out rc id n body
+  for harness in pi pi-signed; do
+    id="list-$harness"
+    new_case "$id" "$harness"
+    out=$(spawn_ship "$id-no-list" --model openai-codex/test --account ordinary); rc=$?
+    expect_code 1 "$rc" "Pi --account without a list must refuse"
+    assert_refused_before_launch "$id-no-list" "$out" 'needs config/pi-accounts'
+    mkdir -p "$CASE/first" "$CASE/second" "$CASE/signed-out"
+    printf 'openai-codex\n' > "$CASE/first/signed-in"
+    printf 'openai-codex\n' > "$CASE/second/signed-in"
+    printf '%s\n' "$CASE/first" "$CASE/second" "$CASE/signed-out" > "$HOME_DIR/config/pi-accounts"
+    out=$(spawn_ship "$id-none" --model openai-codex/test); rc=$?
+    expect_code 1 "$rc" "a Pi list requires an explicit account"
+    assert_refused_before_launch "$id-none" "$out" "must name one with --account"
+    out=$(spawn_ship "$id-other" --model openai-codex/test --account "$CASE/other"); rc=$?
+    expect_code 1 "$rc" "an undeclared root must refuse"
+    assert_refused_before_launch "$id-other" "$out" "is not declared"
+    out=$(spawn_ship "$id-out" --model openai-codex/test --account "$CASE/signed-out"); rc=$?
+    expect_code 1 "$rc" "a signed-out Pi root must refuse"
+    assert_refused_before_launch "$id-out" "$out" "not signed in"
+    out=$(spawn_ship "$id-model" --model test --account "$CASE/second"); rc=$?
+    expect_code 1 "$rc" "an unqualified provider must refuse"
+    assert_refused_before_launch "$id-model" "$out" "does not guess"
+    out=$(spawn_ship "$id-raw" --harness "pi --print raw" --model openai-codex/test --account "$CASE/second"); rc=$?
+    expect_code 1 "$rc" "a raw Pi command must refuse"
+    assert_refused_before_launch "$id-raw" "$out" "raw Pi launch"
+    out=$(spawn_ship "$id" --model openai-codex/test --account "$CASE/second"); rc=$?
+    expect_code 0 "$rc" "a named signed-in Pi account must launch: $out"
+    assert_grep "account=$CASE/second" "$HOME_DIR/state/$id.meta" "record selected root"
+    assert_grep 'account_provider=openai-codex' "$HOME_DIR/state/$id.meta" "record explicit provider"
+    run_pane
+    assert_grep "PI_CODING_AGENT_DIR=$CASE/second" "$CASE/pi-worker" "launch selected root"
+    assert_grep "--provider openai-codex" "$CASE/pi-worker" "force model provider"
+    assert_no_grep "$CASE/first" "$CASE/pi-checks" "never check an unselected root"
+    fm_test_spawn_brief "$HOME_DIR" "$id-scout"
+    out=$(fm_test_run_spawn "$HOME_DIR" "$WT" "$FAKEBIN" "$id-scout" "$PROJ" --scout --model openai-codex/test --account "$CASE/second"); rc=$?
+    expect_code 0 "$rc" "a Pi scout must use the same account contract: $out"
+    assert_grep "account=$CASE/second" "$HOME_DIR/state/$id-scout.meta" "scout records selected root"
+    assert_grep 'kind=scout' "$HOME_DIR/state/$id-scout.meta" "exercise a scout launch"
+    printf '%s\nopenai-codex\n' "$CASE/first" > "$HOME_DIR/config/pi-account"
+    out=$(spawn_ship "$id-both" --model openai-codex/test --account "$CASE/second"); rc=$?
+    expect_code 1 "$rc" "a list and a pin must conflict"
+    assert_refused_before_launch "$id-both" "$out" "both present"
+    rm "$HOME_DIR/config/pi-account"
+    n=0
+    for body in '' 'relative' "$CASE/first"$'\n\n' "$CASE/first"$'\n'"$CASE/first" "$CASE/first"$'\r\n'; do
+      n=$((n + 1))
+      printf '%s' "$body" > "$HOME_DIR/config/pi-accounts"
+      out=$(spawn_ship "$id-bad-$n" --model openai-codex/test --account "$CASE/first"); rc=$?
+      expect_code 1 "$rc" "a malformed Pi list must refuse"
+      assert_refused_before_launch "$id-bad-$n" "$out" 'config/pi-accounts'
+    done
+    mkdir -p "$HOME_DIR/user-home/.pi/agent"
+    printf 'openai-codex\n' > "$HOME_DIR/user-home/.pi/agent/signed-in"
+    printf 'ordinary\n' > "$HOME_DIR/config/pi-accounts"
+    out=$(spawn_ship "$id-ordinary" --model openai-codex/test --account ordinary); rc=$?
+    expect_code 0 "$rc" "ordinary Pi account must launch: $out"
+    assert_grep 'account=ordinary' "$HOME_DIR/state/$id-ordinary.meta" "record ordinary literally"
+    run_pane
+    assert_grep "PI_CODING_AGENT_DIR=$HOME_DIR/user-home/.pi/agent" "$CASE/pi-worker" "ordinary ignores pane account"
+  done
+  pass "Pi and Pi-signed lists select, check, record, and refuse ambiguity before launch"
+}
+
+test_pi_account_lists
 test_secondmate_account_override
 test_secondmate_account_refusals
 test_remote_secondmate_account_override_refuses_locally

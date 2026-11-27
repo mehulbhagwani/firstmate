@@ -1210,6 +1210,48 @@ test_codex_account_list_relaunch_keeps_or_moves_the_recorded_account() {
   pass "fm-control relaunch: a Codex task keeps its recorded account, refuses a signed-out one before stopping, and moves only on --account"
 }
 
+test_pi_account_list_relaunch() {
+  local dir out rc id=rl-pi-list harness
+  for harness in pi pi-signed; do
+    dir=$(new_case "list-$harness" "$id")
+    add_ship_task "$dir" "$id" "$harness"
+    printf '%s' "$harness" > "$dir/fake/command"
+    printf '%s' "$harness" > "$dir/fake/becomes"
+    cat > "$dir/fakebin/$harness" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in
+  --help) printf 'Options: --tui-mode\n' ;;
+  auth)
+    if [ -f "$PI_CODING_AGENT_DIR/signed-in" ]; then
+      printf '{"status":"ready"}\n'
+    else
+      printf '{"status":"not_ready","reason":"credentials_not_configured"}\n'
+      exit 1
+    fi ;;
+esac
+SH
+    chmod +x "$dir/fakebin/$harness"
+    mkdir -p "$dir/home/config" "$dir/first" "$dir/second" "$dir/signed-out"
+    touch "$dir/first/signed-in" "$dir/second/signed-in"
+    printf '%s\n' "$dir/first" "$dir/second" "$dir/signed-out" > "$dir/home/config/pi-accounts"
+    printf 'account=%s\naccount_provider=openai-codex\n' "$dir/first" >> "$dir/home/state/$id.meta"
+    out=$(run_control "$dir" "$id" relaunch --model openai-codex/test --note "keep recorded Pi account"); rc=$?
+    expect_code 0 "$rc" "Pi relaunch must reuse its recorded root: $out"
+    [ "$(meta_field "$dir" "$id" account)" = "$dir/first" ] || fail "Pi relaunch lost its account"
+    assert_contains "$(cat "$dir/fake/literal")" "PI_CODING_AGENT_DIR='$dir/first'" "replacement uses recorded root"
+    : > "$dir/fake/literal"
+    cp "$dir/home/state/$id.meta" "$dir/meta-before"
+    out=$(run_control "$dir" "$id" relaunch --account "$dir/signed-out" --note "refuse signed-out Pi account"); rc=$?
+    expect_code 1 "$rc" "signed-out replacement must refuse: $out"
+    [ ! -s "$dir/fake/literal" ] || fail "refusal sent lifecycle input"
+    cmp -s "$dir/meta-before" "$dir/home/state/$id.meta" || fail "refusal changed record"
+    out=$(run_control "$dir" "$id" relaunch --account "$dir/second" --note "move Pi account explicitly"); rc=$?
+    expect_code 0 "$rc" "explicit Pi account move must succeed: $out"
+    [ "$(meta_field "$dir" "$id" account)" = "$dir/second" ] || fail "Pi explicit move lost account"
+  done
+  pass "Pi and Pi-signed relaunch keep recorded accounts and refuse before stopping"
+}
+
 test_secondmate_account_pin_follows_relaunch_and_refuses_before_stop() {
   local dir out rc id=rl-sm-acct harness file variable pin
   for harness in claude pi; do
@@ -2950,7 +2992,7 @@ test_herdr_relaunch_resumes_only_the_registered_pi_session() {
     }
     dir=$HERDR_CASE_DIR
     rm -f "$dir/fake/herdr-stopped"
-    sed -i 's/^harness=claude$/harness=pi/' "$dir/home/state/resume-$registered.meta"
+    sed -i.bak 's/^harness=claude$/harness=pi/' "$dir/home/state/resume-$registered.meta"
     # Keep the pane's status authority registered to an existing Pi session,
     # while process-info proves that its previous agent has exited.
     printf '{"result":{"agent":{"agent":"%s","agent_status":"idle","agent_session":{"kind":"path","value":"/tmp/pi-bound-session.jsonl"}}}}\n' \
@@ -3323,6 +3365,7 @@ test_account_list_relaunch_reuses_the_recorded_account
 test_account_list_relaunch_moves_only_on_explicit_account
 test_account_list_relaunch_refusals_happen_before_stop
 test_codex_account_list_relaunch_keeps_or_moves_the_recorded_account
+test_pi_account_list_relaunch
 test_secondmate_account_pin_follows_relaunch_and_refuses_before_stop
 test_pi_exclude_tools_follow_the_relaunch
 test_claude_exclude_tools_follow_the_relaunch

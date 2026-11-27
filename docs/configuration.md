@@ -1871,6 +1871,29 @@ The list follows the [Claude account list](#several-claude-accounts-configclaude
 - The launch sets `CODEX_HOME` to the chosen entry, or unsets it for `ordinary`, and unsets `CODEX_API_KEY` and `CODEX_ACCESS_TOKEN`, which Codex would otherwise spend instead of the stored login; `OPENAI_API_KEY` is not a Codex login and stays.
 - Codex has no single-account pin, so a Codex secondmate's own agent ignores the list and launches as it would without it, while `--account` still refuses for every secondmate.
 
+### Several Pi accounts (config/pi-accounts)
+
+Pi and Pi-signed share an opt-in `config/pi-accounts` list.
+It follows the [Claude account list](#several-claude-accounts-configclaude-accounts) format and select/check/record/relaunch contract, with these Pi specifics:
+
+- Each line is `ordinary` (resolved to `$HOME/.pi/agent`) or an absolute existing Pi agent directory; it is not the two-line `pi-account` pin format.
+- Keep the list or `config/pi-account`, never both.
+- Every ship or scout needs `--account <entry>` and an explicit `--model <provider>/<id>`; no root or provider is inferred, even for a one-entry list.
+- The launch sets `PI_CODING_AGENT_DIR` and forces `--provider` to the model's provider, after the [Pi sign-in check](#launch-scope-and-sign-in-checks) confirms that provider in the chosen root.
+- Raw Pi commands refuse because they cannot carry the forced provider safely.
+- A local secondmate needs its own Pi pin, never an entry chosen from the ship list.
+
+For example, a list containing `/home/me/.pi-work` and `/home/me/.pi-personal` allows a ship to name `--account /home/me/.pi-personal --model openai-codex/<id>`.
+Each root includes Pi settings, extensions, and credentials; Firstmate never copies them or signs in for you.
+Without the list the existing pin and unpinned behavior stay unchanged.
+
+**Quota limit:** quota-axi's isolated `--profile-only` reads currently support Claude and native Codex roots, not Pi roots.
+Until it offers an isolated Pi read, per-root Pi quota is unmeasured, not an ambient provider row attributed to the selected root.
+Follow the [`quota-array-dispatch`](../.agents/skills/quota-array-dispatch/SKILL.md) uncertainty procedure, explaining the choice or asking for a decision when no account can be ranked.
+Do not infer identity from provider names, borrow another root's quota, or sum accounts.
+An `accountKeys` alias in an ambient snapshot does not prove that the selected Pi root supplied its credentials; an auth-source or hard-coded `codex-home` fallback is not a substitute for that evidence.
+This opt-in list does not change shared account matching for unconfigured dispatch.
+
 ### Per-secondmate account pins
 
 To choose an account for one local secondmate's own agent, create `config/secondmate-accounts/<id>/claude-account` or `config/secondmate-accounts/<id>/pi-account` in the primary home.

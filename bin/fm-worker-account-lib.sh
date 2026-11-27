@@ -58,13 +58,20 @@
 # select:
 #   claude          CLAUDE_CONFIG_DIR     config/claude-accounts
 #   codex           CODEX_HOME            config/codex-accounts
+#   pi, pi-signed   PI_CODING_AGENT_DIR   config/pi-accounts
+# Pi lists also hold one root per line, without the pin's provider line.
+# Their model must explicitly name the provider, checked in the selected root;
+# ordinary resolves to ~/.pi/agent. Pi secondmates need their own pin.
+# Pi per-root quota is unmeasured until quota-axi supports an isolated Pi
+# credential read; never substitute another root's or ambient account's row.
 # One entry per line, each `ordinary` or an absolute path exactly as a pin
 # would hold it, with no blank lines, duplicates, or control characters, and an
-# optional final newline. `ordinary` unsets the variable, so the runner uses its
-# default root (~/.claude or ~/.codex). The list is opt-in in the same way:
+# optional final newline. For Claude and Codex, `ordinary` unsets the variable,
+# so the runner uses its default root (~/.claude or ~/.codex). The list is opt-in in the same way:
 # absent, nothing here changes. Present, every ship or scout launch of that
 # runner names one declared entry with --account; Firstmate chooses it at
-# intake (bin/fm-<runner>-account-quota.sh measures each entry) and never
+# intake (Claude and Codex's bin/fm-<runner>-account-quota.sh measures each
+# entry; Pi has the measurement limit above) and never
 # defaults to the first entry, another entry, or the ambient account. The named
 # entry passes the same root, raw-command, and sign-in refusals as a pin and is
 # recorded as account=, which a ship or scout relaunch reuses unless an
@@ -97,6 +104,7 @@ fm_worker_account_root_var() {
   case "$1" in
   claude) printf '%s\n' CLAUDE_CONFIG_DIR ;;
   codex) printf '%s\n' CODEX_HOME ;;
+  pi | pi-signed) printf '%s\n' PI_CODING_AGENT_DIR ;;
   *) return 1 ;;
   esac
 }
@@ -108,6 +116,7 @@ fm_worker_account_list_file() {
   case "$1" in
   claude) printf '%s\n' claude-accounts ;;
   codex) printf '%s\n' codex-accounts ;;
+  pi | pi-signed) printf '%s\n' pi-accounts ;;
   *) return 1 ;;
   esac
 }
@@ -117,6 +126,7 @@ fm_worker_account_label() {
   case "$1" in
   claude) printf '%s\n' Claude ;;
   codex) printf '%s\n' Codex ;;
+  pi | pi-signed) printf '%s\n' Pi ;;
   *) printf '%s\n' "$1" ;;
   esac
 }
@@ -401,13 +411,13 @@ fm_worker_account_request_valid() {
 fm_worker_account_select() {
   local harness=$1 config=$2 model=$3 executable=$4 raw=${5:-} mate=${6:-} account=${7:-}
   local selection declared root providers word provider='' selected_config setting listed count
-  local list_file pin_file label root_var ordinary_root
+  local list_file pin_file label root_var ordinary_root quota_hint
   fm_worker_account_request_valid "$account" "$harness" || return 1
   list_file=$(fm_worker_account_list_file "$harness") || list_file=
   pin_file=$(fm_worker_account_file "$harness") || pin_file=
   label=$(fm_worker_account_label "$harness")
   if [ -n "$account" ] && [ -z "$list_file" ]; then
-    echo "error: --account names one entry of config/claude-accounts or config/codex-accounts and applies to Claude and Codex workers only, not $harness" >&2
+    echo "error: --account names one entry of config/claude-accounts, config/codex-accounts, or config/pi-accounts and applies to Claude, Codex, and Pi workers only, not $harness" >&2
     return 1
   fi
   if [ -n "$account" ] && [ -n "$mate" ]; then
@@ -433,7 +443,11 @@ fm_worker_account_select() {
     setting=config/$list_file
     if [ -z "$account" ]; then
       count=$(printf '%s\n' "$listed" | wc -l | tr -d ' ')
-      echo "error: $setting declares $count $label accounts, so a $label ship or scout launch must name one with --account; bin/fm-$harness-account-quota.sh measures each, and Firstmate never picks a default" >&2
+      quota_hint="bin/fm-$harness-account-quota.sh measures each"
+      case "$harness" in
+      pi | pi-signed) quota_hint="Pi per-root quota is unmeasured; never borrow ambient quota" ;;
+      esac
+      echo "error: $setting declares $count $label accounts, so a $label ship or scout launch must name one with --account; $quota_hint, and Firstmate never picks a default" >&2
       return 1
     fi
     declared=
@@ -445,16 +459,28 @@ fm_worker_account_select() {
       return 1
     }
     root=$account
-    [ "$declared" != ordinary ] || root=
+    if [ "$declared" = ordinary ]; then
+      case "$harness" in
+      pi | pi-signed) root="${HOME:?HOME is required to resolve an ordinary Pi account}/.pi/agent" ;;
+      *) root= ;;
+      esac
+    fi
     if [ -n "$root" ] && { [ ! -d "$root" ] || [ ! -r "$root" ] || [ ! -x "$root" ]; }; then
       root_var=$(fm_worker_account_root_var "$harness")
       # shellcheck disable=SC2088  # Literal text for the refusal.
       ordinary_root='~/.claude'
       # shellcheck disable=SC2088  # Literal text for the refusal.
       [ "$harness" != codex ] || ordinary_root='~/.codex'
-      echo "error: $setting must name readable, searchable existing directories (ordinary means $ordinary_root with $root_var unset): $root" >&2
+      # shellcheck disable=SC2088  # Literal text for the refusal.
+      case "$harness" in
+      pi | pi-signed) ordinary_root='~/.pi/agent with PI_CODING_AGENT_DIR set explicitly' ;;
+      *) ordinary_root="$ordinary_root with $root_var unset" ;;
+      esac
+      echo "error: $setting must name readable, searchable existing directories (ordinary means $ordinary_root): $root" >&2
       return 1
     fi
+    # Unlike the two-line Pi pin, a list declares roots only. Its explicit
+    # model chooses the provider, whose stored sign-in is checked below.
     providers=
   elif [ -z "$pin_file" ]; then
     return 0
@@ -503,13 +529,15 @@ fm_worker_account_select() {
       echo "error: $setting pins Pi workers to providers ($providers), so a Pi launch needs --model <provider>/<id> naming one of them; '${model:-none}' names no provider, and Firstmate does not guess one" >&2
       return 1
     }
-    case " $providers " in
-    *" $provider "*) ;;
-    *)
-      echo "error: $setting pins Pi workers to providers ($providers), but --model '$model' names provider '$provider'" >&2
-      return 1
-      ;;
-    esac
+    if [ -z "$listed" ] || [ -n "$mate" ]; then
+      case " $providers " in
+      *" $provider "*) ;;
+      *)
+        echo "error: $setting pins Pi workers to providers ($providers), but --model '$model' names provider '$provider'" >&2
+        return 1
+        ;;
+      esac
+    fi
     ;;
   esac
   fm_worker_account_check "$harness" "$declared" "$root" "$executable" "$provider" "$setting" || return 1

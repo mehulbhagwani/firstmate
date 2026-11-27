@@ -523,14 +523,14 @@
 #   T3 Code refuses a pin because its provider instance owns the account.
 #   bin/fm-worker-account-lib.sh owns parsing, the check, and the shed list.
 # Declared account lists (config/claude-accounts, config/codex-accounts,
-# --account <entry>):
+# config/pi-accounts, --account <entry>):
 #   Opt-in, per runner. When a runner's list is present, a ship or scout spawn
 #   of that runner must name one declared entry with --account, chosen at
 #   intake, and that entry is checked, launched, and recorded exactly like a
 #   pin (a Codex entry selects CODEX_HOME); a relaunch reuses the recorded entry
 #   unless --account moves it. Without the list, --account refuses and nothing
 #   else changes. docs/configuration.md "Several Claude accounts" and "Several
-#   Codex accounts" own the contract.
+#   Codex accounts" and "Several Pi accounts" own the contract.
 # Per-secondmate omp profile (config/secondmate-accounts/<id>/omp-profile):
 #   Opt-in, and read only for a local secondmate's own omp agent;
 #   bin/fm-omp-profile-lib.sh owns the file and its refusals. A pinned launch
@@ -3547,7 +3547,8 @@ RAW_COMMAND=
 [ "$RAW_LAUNCH" = 0 ] || RAW_COMMAND=$ARG3
 WORKER_ACCOUNT_MATE=
 [ "$KIND" != secondmate ] || WORKER_ACCOUNT_MATE=$ID
-# A declared account list (config/claude-accounts, config/codex-accounts)
+# A declared account list (config/claude-accounts, config/codex-accounts,
+# config/pi-accounts)
 # needs the entry this launch spends: --account on a fresh spawn, and on a
 # relaunch that flag or else the account the task already records.
 WORKER_ACCOUNT_REQUEST=$ACCOUNT_ARG

@@ -98,7 +98,7 @@ TS
 }
 
 pi_live_cases() {
-  local exe=$1 version empty stored ext unset_ext out
+  local exe=$1 version empty stored ext unset_ext out config
   version=$("$exe" --version 2>/dev/null | head -1)
   empty="$TMP_ROOT/$exe-empty"
   stored="$TMP_ROOT/$exe-stored"
@@ -134,7 +134,20 @@ pi_live_cases() {
   if FM_LIVE_EXT_KEY=sk-fm-live-synthetic fm_worker_account_check "$exe" "$unset_ext" "$unset_ext" "$exe" fm-live-ext 2>/dev/null; then
     fail "$exe $version: the model-listing fallback accepted an extension provider only a caller variable authenticates"
   fi
-  pass "$exe $version: the pin check reads auth check and the model listing, and refuses what only an ambient credential signs in"
+  config="$TMP_ROOT/$exe-config"
+  mkdir -p "$config"
+  printf '%s\n' "$empty" "$stored" > "$config/pi-accounts"
+  out=$(fm_worker_account_select "$exe" "$config" openai/gpt-5 "$exe" '' '' "$stored") ||
+    fail "$exe $version: declared list refused the stored root"
+  [ "$out" = "$stored"$'\t'"$stored"$'\topenai' ] ||
+    fail "$exe $version: declared list returned a different root or provider"
+  if OPENAI_API_KEY=sk-fm-live-synthetic fm_worker_account_select "$exe" "$config" openai/gpt-5 "$exe" '' '' "$empty" 2>/dev/null; then
+    fail "$exe $version: list accepted ambient-only authentication"
+  fi
+  if fm_worker_account_select "$exe" "$config" openai/gpt-5 "$exe" 2>/dev/null; then
+    fail "$exe $version: list inferred an account without --account"
+  fi
+  pass "$exe $version: list selection and the pin check use stored credentials and refuse ambient-only or inferred accounts"
   CHECKED="$CHECKED $exe"
 }
 
