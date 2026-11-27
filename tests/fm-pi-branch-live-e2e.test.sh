@@ -841,9 +841,9 @@ pass "real Pi SDK $PI_VERSION immediately renders appendEntry in the active tran
 # the real AgentSession and ExtensionRunner with the tracked watcher extension
 # loaded through Pi's own resource loader. A wake the extension delivers while
 # main is streaming must join the running run without ever raising
-# before_agent_start, the extension must still start the successor and deliver
-# the next close, and Pi must surface consumption of both the streaming-time
-# and the idle follow-up through the events the extension reads (the user
+# before_agent_start. Thirty closes while that notification is unread must keep
+# thirty durable rows and thirty successors but queue only one follow-up. Pi
+# must then surface consumption of the streaming-time and idle follow-ups (user
 # message_start, and before_agent_start for the idle one). The provider is a
 # local fake whose only fetch is intercepted in-process and held open until
 # the follow-up is queued, so no request leaves the machine and no credential
@@ -871,7 +871,7 @@ WATCH_PLUGIN="$repo/.pi/extensions/fm-primary-pi-watch.ts" \
   FM_LIVE_SESSIONS="$TMP_ROOT/stream-sessions" \
   PI_CODING_AGENT_DIR="$streamdir" PI_PACKAGE_DIR="$PI_PACKAGE_DIR" \
   node --input-type=module > "$TMP_ROOT/stream-output" 2>&1 <<'EOF'
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -921,11 +921,12 @@ const userText = (content) => typeof content === "string"
   ? content
   : content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
 const agentDir = resolve(process.env.PI_CODING_AGENT_DIR);
-const settings = SettingsManager.create(process.cwd(), agentDir);
+const settings = SettingsManager.create(home, agentDir);
 const loader = new DefaultResourceLoader({
-  cwd: process.cwd(),
+  cwd: home,
   agentDir,
   settingsManager: settings,
+  noExtensions: true,
   additionalExtensionPaths: [process.env.WATCH_PLUGIN],
   extensionFactories: [{
     name: "fm-event-contract-probe",
@@ -961,7 +962,7 @@ const model = registry.find("fm-live-stream", "fm-live-stream-model");
 if (!model) throw new Error("the real registry did not resolve the local streaming model");
 const { session } = await createAgentSession({
   cwd: process.cwd(),
-  sessionManager: SessionManager.create(process.cwd(), resolve(process.env.FM_LIVE_SESSIONS)),
+  sessionManager: SessionManager.create(home, resolve(process.env.FM_LIVE_SESSIONS)),
   settingsManager: settings,
   resourceLoader: loader,
   modelRuntime: runtime,
@@ -997,12 +998,25 @@ session.prompt("Reply with exactly the word OK.").catch((error) => {
   events.push({ type: "prompt_error", text: error instanceof Error ? error.message : String(error) });
 });
 await waitFor(() => completions === 1 && session.isStreaming, "main streaming on the held completion");
-writeFileSync(process.env.FM_LIVE_WATCH_TRIGGER, "signal: live streaming probe\n");
+const queuePath = `${home}/state/.wake-queue`;
+for (let seq = 1; seq <= 30; seq += 1) {
+  appendFileSync(queuePath, `${seq}\t${seq}\tsignal\tlane-${seq}.status\tsignal: live streaming probe ${seq}\n`);
+  writeFileSync(process.env.FM_LIVE_WATCH_TRIGGER, `signal: live streaming probe ${seq}\n`);
+  await waitFor(() => armRows("arm ") === seq + 1 && armRows("confirmed ") === seq, `successor for close ${seq}`);
+}
 await waitFor(
   () => events.some((event) => event.type === "input" && event.source === "extension" && event.streamingBehavior === "followUp" && event.text.includes("signal: live streaming probe")),
   "the watcher follow-up queued while main streams",
 );
-await waitFor(() => armRows("arm ") === 2, "successor started while main streams");
+const queuedInputs = events.filter((event) => event.type === "input" && event.source === "extension");
+const durableRows = readFileSync(queuePath, "utf8").trim().split("\n");
+if (session.getFollowUpMessages().length !== 1 || queuedInputs.length !== 1) {
+  throw new Error(`thirty closes queued ${session.getFollowUpMessages().length} follow-ups and ${queuedInputs.length} inputs instead of one`);
+}
+if (durableRows.length !== 30 || durableRows.some((row, index) => row.split("\t")[1] !== String(index + 1))) {
+  throw new Error(`coalescing lost or changed a durable event: ${JSON.stringify(durableRows)}`);
+}
+if (completions !== 1) throw new Error(`main did not remain on the held request: ${completions}`);
 if (has("before_agent_start", "signal: live streaming probe")) {
   throw new Error("Pi raised before_agent_start for a follow-up queued while streaming; the extension must never wait for that");
 }
@@ -1020,24 +1034,26 @@ if (completions !== 2) throw new Error(`the queued follow-up did not open its ow
 // and Pi raises before_agent_start with the exact text, then the user message.
 writeFileSync(process.env.FM_LIVE_WATCH_TRIGGER, "signal: live idle probe\n");
 await waitFor(() => has("before_agent_start", "signal: live idle probe"), "the idle follow-up to raise before_agent_start");
-await waitFor(() => armRows("arm ") === 3, "successor after the idle delivery");
+await waitFor(() => armRows("arm ") === 32, "successor after the idle delivery");
 await waitFor(() => settledRuns() === 2, "the idle run to settle");
 if (!has("user_message_start", "signal: live idle probe")) {
   throw new Error(`the idle follow-up never reached the run as a user message: ${JSON.stringify(events)}`);
 }
-if (armRows("confirmed ") !== 2) {
-  throw new Error(`the watcher did not confirm both successor deliveries: ${readFileSync(armLog, "utf8")}`);
+if (armRows("confirmed ") !== 31 || completions !== 3 || session.getFollowUpMessages().length !== 0) {
+  throw new Error(`the idle wake did not release its latch or confirm its successor: ${readFileSync(armLog, "utf8")}; completions=${completions}`);
 }
+if (readFileSync(queuePath, "utf8").trim().split("\n").length !== 30) throw new Error("notification delivery acknowledged durable rows");
 session.dispose();
-console.log("STREAM_OK");
+console.log("STREAM_OK closes=30 queued=1 durable=30 arms=31 requests=2; idle wake delivered after consumption");
 process.exit(0);
 EOF
 status=$?
 out=$(cat "$TMP_ROOT/stream-output")
-if [ "$status" -ne 0 ] || [ "$out" != "STREAM_OK" ]; then
+if [ "$status" -ne 0 ] || [ "$out" != "STREAM_OK closes=30 queued=1 durable=30 arms=31 requests=2; idle wake delivered after consumption" ]; then
   fail "real-SDK streaming-time watcher delivery guard failed against pi-coding-agent $PI_VERSION: $out"
 fi
-pass "real Pi SDK $PI_VERSION queues a streaming-time watcher wake without before_agent_start, keeps the successor chain, and surfaces consumption of both follow-ups"
+printf '%s\n' "$out"
+pass "real Pi SDK $PI_VERSION coalesces thirty unread wakes to one without losing rows or successors, then delivers a fresh idle wake"
 
 # The first processing presentation keeps its visible response, while the
 # hidden retry drops only empty or exact-repeat finals through the real event

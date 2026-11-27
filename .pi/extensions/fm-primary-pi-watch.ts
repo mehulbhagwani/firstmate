@@ -21,7 +21,11 @@
 // The successor pipeline never waits for the model to read it: a follow-up
 // queued while main is streaming joins the running run without ever raising
 // before_agent_start, so waiting on that event stalls every later close.
-// Consumption is tracked only so a replacement can replay a follow-up Pi had
+// One unconsumed main notification also covers later ordinary closes: their
+// event details remain in the durable wake queue, not in Pi's follow-up queue.
+// Consumption releases that latch and lets a replacement replay only its carrier.
+// Failure alarms never coalesce into an ordinary notification.
+// Consumption is tracked so a replacement can replay a follow-up Pi had
 // not consumed. An idle main consumes at a prompt-bearing before_agent_start;
 // a streaming main consumes at the user message_start carrying the exact wake
 // text. A no-prompt custom trigger cannot consume it, even with equal content.
@@ -98,6 +102,7 @@ type WatchToolRenderContext = {
 type UnconsumedWake = {
   content: string;
   pending: PendingActionableClose;
+  coalescible: boolean;
 };
 
 type ActionableRestoration = {
@@ -688,13 +693,18 @@ export default function (pi: ExtensionAPI) {
     owner: SessionGeneration,
     message: string,
     pending?: PendingActionableClose,
+    coalesce = false,
   ): Promise<boolean> {
     if (!generationIsLive(owner)) return false;
+    // A wake is a doorbell to drain ALL queued rows, not the event payload.
+    // Keep the first pending record as replacement's replay carrier; later
+    // closes finish delivery without acknowledging any durable queue rows.
+    if (coalesce && [...owner.unconsumedWakes.values()].some((wake) => wake.coalescible)) return true;
     const content = encodeFirstmateOperationalInput(
       "watcher",
       `FIRSTMATE WATCHER WAKE: ${message}\n\nRun bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.`,
     );
-    if (pending) owner.unconsumedWakes.set(pending.token, { content, pending });
+    if (pending) owner.unconsumedWakes.set(pending.token, { content, pending, coalescible: coalesce });
     try {
       await pi.sendUserMessage(content, { deliverAs: "followUp" });
     } catch (error) {
@@ -816,7 +826,7 @@ export default function (pi: ExtensionAPI) {
         } catch {}
       }
     }
-    return await sendWake(owner, message, pending);
+    return await sendWake(owner, message, pending, !repairFailed);
   }
 
   function surfaceFailure(owner: SessionGeneration, message: string): void {

@@ -4087,9 +4087,11 @@ await waitFor(() => prompts.length === 1, "first wake delivered while main strea
 if (wakes("signal: streaming chain wake 1") !== 1) throw new Error(`wrong first wake: ${prompts.join(" | ")}`);
 await waitFor(() => arms() === 2, "successor after the streaming-time delivery");
 writeFileSync(`${process.env.FM_TRIGGER_FILE}.2`, "close\n");
-await waitFor(() => prompts.length === 2, "second wake delivered while main still streams");
-if (wakes("signal: streaming chain wake 2") !== 1) throw new Error(`wrong second wake: ${prompts.join(" | ")}`);
 await waitFor(() => arms() === 3, "successor after the second streaming-time delivery");
+await waitFor(() => readFileSync(process.env.FM_ARM_LOG, "utf8").split("\n").filter((row) => row.startsWith("confirmed=")).length === 2, "second confirmed handoff");
+// Let serialized delivery settle without consuming the queued user message.
+await new Promise((resolve) => setTimeout(resolve, 100));
+if (prompts.length !== 1) throw new Error(`unread watcher wakes were not coalesced: ${prompts.length} follow-ups`);
 if (beforeAgentStarts !== 0) throw new Error(`streaming follow-ups raised before_agent_start ${beforeAgentStarts} times`);
 
 // Pi 1.2 emits an idle custom-message trigger without prompt. Its content
@@ -4098,36 +4100,39 @@ await handlers.get("before_agent_start")?.({
   type: "before_agent_start",
   messageType: "custom",
   message: {
-    role: "custom", customType: "fixture", content: prompts[1],
+    role: "custom", customType: "fixture", content: prompts[0],
     display: false, timestamp: Date.now(),
   },
   systemPrompt: "fixture", systemPromptOptions: {},
 }, {});
-// The run reaches the first queued follow-up; the second is still queued when
-// the captain replaces the session, so only the second rides the handoff.
-consumeQueued(prompts[0]);
+// Both events are still covered by the first unread notification. Replacement
+// must replay one notification, not resurrect each coalesced close.
 await handlers.get("session_shutdown")?.({ type: "session_shutdown", reason: "new" }, {});
 const handoffPath = `${process.env.FM_HOME}/state/extensions/pi-primary-watch/session-replacement-actionable.json`;
 const handoff = JSON.parse(readFileSync(handoffPath, "utf8"));
-if (handoff.pending.length !== 1 || handoff.pending[0].delivered || !handoff.pending[0].message.includes("signal: streaming chain wake 2")) {
+if (handoff.pending.length !== 1 || handoff.pending[0].delivered || !handoff.pending[0].message.includes("signal: streaming chain wake 1")) {
   throw new Error(`replacement handoff did not carry exactly the unconsumed wake: ${JSON.stringify(handoff)}`);
 }
 streaming = false;
 const replacementMod = await import(`${pathToFileURL(process.env.PLUGIN).href}?replacement=streaming-chain`);
 replacementMod.default(pi);
 await handlers.get("session_start")?.({ type: "session_start", reason: "new" }, {});
-await waitFor(() => prompts.length === 3, "replacement replay of the unconsumed wake");
-if (wakes("signal: streaming chain wake 2") !== 2 || wakes("signal: streaming chain wake 1") !== 1) {
+await waitFor(() => prompts.length === 2, "replacement replay of the unconsumed wake");
+if (wakes("signal: streaming chain wake 2") !== 0 || wakes("signal: streaming chain wake 1") !== 2) {
   throw new Error(`replacement replayed the wrong wakes: ${prompts.join(" | ")}`);
 }
 if (beforeAgentStarts !== 1) throw new Error(`idle replay raised before_agent_start ${beforeAgentStarts} times`);
 await waitFor(() => arms() === 4, "replacement arm");
 await waitFor(() => !existsSync(handoffPath), "consumed replay clears its handoff record");
+streaming = true;
+writeFileSync(`${process.env.FM_TRIGGER_FILE}.4`, "close\n");
+await waitFor(() => prompts.length === 3, "fresh notification after previous one was consumed");
+consumeQueued(prompts[2]);
 process.exit(0);
 EOF
 )
   status=$?
-  expect_code 0 "$status" "Pi streaming-time wake delivery must keep the successor chain and replay only unconsumed wakes"
+  expect_code 0 "$status" "Pi streaming-time wake delivery must coalesce unread notifications and preserve continuity: $out"
   [ -z "$out" ] || fail "Pi streaming-time delivery chain test printed output: $out"
   pass "Pi streaming-time wake delivery keeps the successor chain and replays only unconsumed wakes"
 }
@@ -4662,7 +4667,9 @@ function makePi() {
     registerTool(candidate) {
       if (candidate.name === "fm_watch_arm_pi") tool = candidate;
     },
-    sendUserMessage: async () => {},
+    // Hold acceptance so neither late record can finish delivery before this
+    // token-identity assertion. Accepted unread notifications may coalesce.
+    sendUserMessage: async () => new Promise(() => {}),
     events: { on() {}, emit() {} },
   };
   return { pi, handlers, getTool: () => tool };

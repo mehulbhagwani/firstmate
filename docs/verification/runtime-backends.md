@@ -3335,29 +3335,29 @@ The extension executes inside the signed CLI's own runtime, so a CLI upgrade can
 The [strict production-consumer typecheck](../../tests/fm-pi-primary-types.test.sh) owns its dependency contract; historical typecheck commands and outputs here do not describe its current SDK selection.
 The [live-guard contract](../pi-supervision-branch.md#live-guards) owns the current fallback observations and fixture limits; rerun it against the matching importable Pi package to refresh SDK fallback evidence.
 
-### 2026-09-02 streaming-time watcher delivery
+### Streaming-time watcher delivery and pending-wake coalescing
 
-The focused watcher suite, strict typecheck, and credential-free live guard were run against the npm `@earendil-works/pi-coding-agent` 0.84.4 package selected with `FM_PI_PACKAGE_DIR`, on macOS 26.6.2 arm64, Node v24.14.1, after the watcher extension stopped waiting for `before_agent_start` before settling a main delivery.
-No credential was read, no request left the machine, and the active Pi session was not changed.
+Verified 2026-11-27 against the installed npm `@earendil-works/pi-coding-agent` 1.6.1 package on macOS arm64, Node v26.13.1.
+The real-SDK guard loads the tracked watcher through Pi's resource loader into a real AgentSession, with a local fake provider intercepted in-process and held open mid-stream.
+Its arm fixture acknowledges real extension handoffs; no credential is needed, no provider request leaves the process, and no live home or TUI is changed.
 
 ```sh
-bin/fm-test-run.sh tests/fm-pi-watch-extension.test.sh
-FM_PI_PACKAGE_DIR=<pi-0.84.4 package> npm exec --yes --package=typescript@5.9.3 -- bash tests/fm-pi-primary-types.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 FM_PI_PACKAGE_DIR=<pi-0.84.4 package> bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh
+FM_PI_BRANCH_LIVE_E2E=1 FM_PI_PACKAGE_DIR=<installed pi-coding-agent package> bash bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh tests/fm-pi-watch-extension.test.sh
 ```
 
 ```text
-ok - Pi hung successor falls back to one typed actionable wake
+STREAM_OK closes=30 queued=1 durable=30 arms=31 requests=2; idle wake delivered after consumption
+ok - real Pi SDK 1.6.1 coalesces thirty unread wakes to one without losing rows or successors, then delivers a fresh idle wake
 ok - Pi streaming-time wake delivery keeps the successor chain and replays only unconsumed wakes
 ok - Pi retries a verified successor that failed during wake delivery once that delivery settles
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.84.4
-ok - real Pi SDK 0.84.4 queues a streaming-time watcher wake without before_agent_start, keeps the successor chain, and surfaces consumption of both follow-ups
+FM_TEST_SUMMARY total=2 failed=0 skipped_gate=0 duration_ms=108378
 ```
 
-The live probe loads the tracked watcher extension through Pi's real resource loader into a real AgentSession whose only provider is a local fake with its fetch intercepted in-process and held open mid-stream.
-It proved that a follow-up the extension sends while main is streaming raises no `before_agent_start` at queue time or when the run reaches it, joins the run as a user `message_start` carrying the exact wake text in its own model turn, and is followed by a verified successor and delivery of the next close; a follow-up sent to the idle main raises `before_agent_start` with the exact text before its user `message_start`.
-The portable regression drives the same shape with a fake main that never raises `before_agent_start` while streaming, then proves a replacement replays only the follow-up Pi had not consumed and that an exhausted restoration delivers its typed failure without launching a further arm.
-A second regression holds a branch settlement open while the verified successor exits with a failure, and proves that failure takes the ordinary bounded retry once the delivery settles rather than leaving the generation with no watcher and no retry.
+The thirty closes retain thirty sequenced durable rows and start thirty successors after the initial arm, while the held request permits only one ordinary follow-up to queue.
+After release, Pi consumes that notification through user `message_start` without a new `before_agent_start`; an idle close after consumption starts a fresh run through both boundaries.
+The same live regression without the coalescing correction fails with `thirty closes queued 30 follow-ups and 30 inputs instead of one`.
+The portable replacement regression retains one unread replay carrier, while exhausted restoration and successor failure still take their independent repair paths.
+`.pi/extensions/fm-primary-pi-watch.ts` owns the notification-versus-consumption contract; [watcher continuity](../watcher-continuity.md) owns successor restoration and its fixture limits.
 
 ### 2026-09-04 off-thread supervision outcome delivery
 
