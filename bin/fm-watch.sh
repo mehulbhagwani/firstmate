@@ -4673,6 +4673,17 @@ EOF
               date +%s > "$ssf"
               clear_write_tracking "$key"
               triage_log "absorbed stale (provably working, overriding a stale captain-relevant status): $w"
+            elif [ "$(status_line_verb "$(last_status_line "$STATE/$task.status")")" = 'done' ] \
+              && status_presentation_marker_reported_matches \
+                "$(status_heartbeat_seen_marker_path "$STATE" "$task")" \
+                "$(status_observed_signature "$STATE/$task.status")"; then
+              # Completion was already queued durably by signal/stale/heartbeat.
+              # A footer redraw is not another completion. Never absorb before
+              # delivery, and keep active validation's wedge timer above intact.
+              printf '%s' "$h" > "$sf"
+              wedge_episode_end "$key" 0 1
+              clear_write_tracking "$key"
+              triage_log "absorbed stale (completion already surfaced): $w"
             elif captain_call_stale_bound "$key" "$task"; then
               # The line is captain-relevant and stays so, but the backlog says
               # the captain already holds this work: further NEW pane hashes with
