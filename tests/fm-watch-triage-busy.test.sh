@@ -427,6 +427,74 @@ test_busy_pane_changing_hash_escalates_past_turn_age_bound() {
   pass "a busy worker whose pane hash changes every poll still escalates once its completed-turn age reaches the bound"
 }
 
+# An untouched fm-spawn seed becomes unknown once its launch-confirmation bound
+# expires. That unknown classification must still retain a bounded wedge alarm
+# regardless of the launch diagnostic subtype or pane-hash cadence.
+run_expired_launch_seed_alarm_case() {  # <name> <capture-mode>
+  local name=$1 mode=$2 dir state fakebin out capture_count window key gen pid
+  dir=$(make_case "$name"); state="$dir/state"; fakebin="$dir/fakebin"
+  out="$dir/watch.out"; capture_count="$dir/capture-count"; window="test:fm-$name"
+  cat > "$fakebin/tmux" <<'SH'
+#!/usr/bin/env bash
+set -u
+case "${1:-}" in
+  list-windows) printf '%s\n' "${FM_FAKE_TMUX_WINDOW#*:}" ;;
+  capture-pane)
+    n=$(cat "${FM_FAKE_TMUX_CAPTURE_COUNT_FILE:-/dev/null}" 2>/dev/null || echo 0)
+    n=$((n + 1))
+    [ -z "${FM_FAKE_TMUX_CAPTURE_COUNT_FILE:-}" ] || printf '%s\n' "$n" > "$FM_FAKE_TMUX_CAPTURE_COUNT_FILE"
+    if [ "${FM_CAPTURE_MODE:-}" = auth ]; then
+      printf '%s\n' 'Error: No API key found for openai' 'Use /login to log into a provider'
+    fi
+    case "${FM_CAPTURE_MODE:-}" in
+      paired) tick=$(( (n + 1) / 2 )) ;;
+      *)      tick=$n ;;
+    esac
+    printf 'Working... (%ss)\n' "$tick"
+    ;;
+  display-message)
+    case "$*" in *pane_current_command*) printf '%s\n' "pi" ;; esac
+    ;;
+esac
+SH
+  chmod +x "$fakebin/tmux"
+  printf 'window=%s\nkind=ship\nharness=pi\n' "$window" > "$state/$name.meta"
+  printf 'working: launch started\n' > "$state/$name.status"
+  printf '%s' "$(seen_sig "$state/$name.status")" > "$state/.seen-${name}_status"
+  gen=$("$ROOT/bin/fm-busy-event.sh" arm "$state" "$name")
+  [ -n "$gen" ] || fail "could not arm the untouched launch seed for $name"
+  sed -E 's/ts=[0-9]+/ts=1/' "$state/$name.busy-state" > "$state/$name.busy-state.tmp"
+  mv "$state/$name.busy-state.tmp" "$state/$name.busy-state"
+  key=$(watch_window_key "$window")
+
+  PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE_COUNT_FILE="$capture_count" \
+    FM_CAPTURE_MODE="$mode" FM_STATE_OVERRIDE="$state" FM_BUSY_TURN_MAX_SECS=1 FM_STALE_ESCALATE_SECS=1 \
+    FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
+  pid=$!
+  wait_for_exit "$pid" 100 || fail "an expired launch seed did not surface for $name: $(cat "$out")"
+  grep -F "stale: $window" "$out" >/dev/null \
+    || fail "an expired launch seed did not print the stale wake for $name: $(cat "$out")"
+  grep -F "possible wedge" "$out" >/dev/null \
+    || fail "an expired launch seed did not identify the possible wedge for $name: $(cat "$out")"
+  [ -s "$state/.wake-queue" ] || fail "an expired launch seed did not leave a durable notification for $name"
+  [ "$(cat "$capture_count" 2>/dev/null || echo 0)" -ge 2 ] \
+    || fail "the launch-seed regression did not exercise repeated captures for $name"
+  [ ! -e "$state/.stale-since-$key" ] || fail "the surfaced launch-seed wedge timer was not closed for $name"
+  pass "an expired launch seed retains a bounded alarm for $name"
+}
+
+test_expired_launch_seed_changing_hash_escalates() {
+  run_expired_launch_seed_alarm_case expired-launch-changing-hash changing
+}
+
+test_expired_launch_seed_two_poll_cadence_escalates() {
+  run_expired_launch_seed_alarm_case expired-launch-two-poll-cadence paired
+}
+
+test_expired_launch_auth_changing_hash_escalates() {
+  run_expired_launch_seed_alarm_case expired-launch-auth-changing auth
+}
+
 test_busy_pane_turn_end_touch_resets_age() {
   local dir state fakebin out capture_file window key pane_hash sig pid
   dir=$(make_case busy-turn-end-resets-age); state="$dir/state"; fakebin="$dir/fakebin"
@@ -1978,6 +2046,9 @@ fm_test_run \
   test_busy_pane_below_turn_age_bound_is_absorbed \
   test_busy_pane_stable_hash_escalates_past_turn_age_bound \
   test_busy_pane_changing_hash_escalates_past_turn_age_bound \
+  test_expired_launch_seed_changing_hash_escalates \
+  test_expired_launch_seed_two_poll_cadence_escalates \
+  test_expired_launch_auth_changing_hash_escalates \
   test_busy_pane_turn_end_touch_resets_age \
   test_busy_pane_native_progress_resets_age \
   test_busy_pane_repeated_escalation_reaches_demand_deep_inspection \

@@ -455,6 +455,56 @@ test_launch_prompt_pi_requires_both_markers() {
   pass "the Pi signature requires both the dialog heading and its decline option, not the bare word trust"
 }
 
+test_pi_launch_auth_classifier() {
+  local state out h auth error_only advice_only gen
+  auth='Error: No API key found for openai
+Use /login to log into a provider'
+  error_only='Error: No API key found for openai'
+  advice_only='Use /login to log into a provider'
+  for h in pi pi-signed; do
+    state=$(new_state_dir "launch-auth-$h")
+    "$EV" arm "$state" t1 >/dev/null
+    out=$(fm_busy_classify tmux w1 "$h" t1 "$state" "$auth")
+    [ "$out" = "unknown launch-auth" ] \
+      || fail "$h requires the paired credential error and login advice, got '$out'"
+    out=$(fm_busy_classify tmux w1 "$h" t1 "$state" "$error_only")
+    [ "$out" = "busy fm-spawn" ] \
+      || fail "$h's credential error alone must not classify launch auth, got '$out'"
+    out=$(fm_busy_classify tmux w1 "$h" t1 "$state" "$advice_only")
+    [ "$out" = "busy fm-spawn" ] \
+      || fail "$h's login advice alone must not classify launch auth, got '$out'"
+    gen=$(cat "$state/t1.busy-gen")
+    "$EV" apply "$state" t1 busy --gen "$gen" --source pi-ext --event agent-start
+    out=$(fm_busy_classify tmux w1 "$h" t1 "$state" "$auth")
+    [ "$out" = "busy pi-ext" ] \
+      || fail "$h must not reclassify an advanced hook record as launch auth, got '$out'"
+  done
+  pass "Pi authentication classification requires both markers and only applies to an untouched launch seed"
+}
+
+test_launch_seed_precedes_native_backend_fallback() {
+  local backend state out gen
+  # Native busy is trusted only when no semantic record exists. An expired
+  # untouched seed remains unknown before that backend fallback is consulted.
+  # shellcheck disable=SC2329 # invoked indirectly through fm_busy_classify
+  fm_backend_busy_state() { printf '%s' busy; }
+  for backend in herdr rex tern; do
+    state=$(new_state_dir "launch-seed-$backend-fallback")
+    out=$(fm_busy_classify "$backend" native-target pi t1 "$state")
+    [ "$out" = "busy $backend-native" ] \
+      || fail "$backend native busy fallback should apply without a record, got '$out'"
+    gen=$("$EV" arm "$state" t1)
+    [ -n "$gen" ] || fail "could not arm the $backend seed"
+    sed -E 's/ts=[0-9]+/ts=1/' "$state/t1.busy-state" > "$state/t1.busy-state.tmp"
+    mv "$state/t1.busy-state.tmp" "$state/t1.busy-state"
+    out=$(FM_BUSY_TURN_MAX_SECS=1 fm_busy_classify "$backend" native-target pi t1 "$state")
+    [ "$out" = "unknown launch-unconfirmed" ] \
+      || fail "$backend native fallback must not override an expired launch seed, got '$out'"
+  done
+  unset -f fm_backend_busy_state
+  pass "expired launch seeds remain unknown before herdr, rex, and tern native fallbacks"
+}
+
 test_launch_prompt_gemini_dialogs() {
   local state out
   state=$(new_state_dir launch-prompt-gemini-trust)
@@ -842,6 +892,8 @@ test_converted_adapters_ignore_footer_text
 test_launch_prompt_claude_trust_dialog
 test_launch_prompt_pi_trust_dialog
 test_launch_prompt_pi_requires_both_markers
+test_pi_launch_auth_classifier
+test_launch_seed_precedes_native_backend_fallback
 test_launch_prompt_gemini_dialogs
 test_launch_prompt_never_shortens_a_working_launch
 test_launch_prompt_scoped_to_armed_harnesses

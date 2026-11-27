@@ -3440,6 +3440,42 @@ test_scout_skips_run_lookup() {
   pass "scout skips the run lookup"
 }
 
+test_scout_report_reconciled_requires_fresh_report_and_reviewed_decisions() {
+  reset_fakes
+  local d out
+  d=$(new_case scout-report-reconciled)
+  make_repo_on_branch "$d/wt" fm/scout-report
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/scout-report.meta" "window=fm:fm-scout-report" "worktree=$d/wt" \
+    "kind=scout" "harness=claude" "decisions_reviewed=1"
+  printf 'working: investigation complete\n' > "$d/state/scout-report.status"
+  arm_idle_record "$d/state" scout-report
+  mkdir -p "$d/data/scout-report"
+  sleep 1
+  printf '# Scout report\n' > "$d/data/scout-report/report.md"
+  out=$(FM_DATA_OVERRIDE="$d/data" run_crew_state "$d" scout-report)
+  assert_contains "$out" "state: done" "a fresh reviewed scout report reconciles to done"
+  assert_contains "$out" "source: scout-report" "the report reconciliation names its source"
+  assert_contains "$out" "report saved and decision inventory verified" \
+    "the report reconciliation explains its evidence"
+
+  d=$(new_case scout-report-unreviewed)
+  make_repo_on_branch "$d/wt" fm/scout-report-unreviewed
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/scout-report-unreviewed.meta" "window=fm:fm-scout-report-unreviewed" \
+    "worktree=$d/wt" "kind=scout" "harness=claude" "decisions_reviewed=0"
+  printf 'working: investigation complete\n' > "$d/state/scout-report-unreviewed.status"
+  arm_idle_record "$d/state" scout-report-unreviewed
+  mkdir -p "$d/data/scout-report-unreviewed"
+  sleep 1
+  printf '# Scout report\n' > "$d/data/scout-report-unreviewed/report.md"
+  out=$(FM_DATA_OVERRIDE="$d/data" run_crew_state "$d" scout-report-unreviewed)
+  assert_contains "$out" "state: working" "an unreviewed scout report does not reconcile to done"
+  assert_not_contains "$out" "source: scout-report" \
+    "an unreviewed scout report cannot claim report reconciliation"
+  pass "scout report reconciliation requires a fresh report and reviewed decisions"
+}
+
 # (j) torn-down worktree and missing meta are graceful (unknown/none, exit 0)
 test_torn_down_worktree() {
   reset_fakes
@@ -6852,6 +6888,7 @@ test_dead_window_still_reports_terminal_run_step
 test_dead_window_still_reports_active_run_step
 test_no_timeout_uses_perl_bound
 test_scout_skips_run_lookup
+test_scout_report_reconciled_requires_fresh_report_and_reviewed_decisions
 test_torn_down_worktree
 test_remote_alive_with_log_uses_status_log
 test_remote_alive_idle_is_healthy_not_gone

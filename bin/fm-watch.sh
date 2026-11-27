@@ -526,17 +526,18 @@ hash_pane() {
 # into the contract's harness-scoped rendered-text checks: the Grok/Rovo/AGY
 # busy fallbacks and the launch-prompt backstop that keeps a launch pinned at
 # its fm-spawn seed from reading as provably working.
+WINDOW_BUSY_VERDICT=
 window_is_busy() {  # <window> <tail40>
-  local w=$1 tail40=$2 task meta verdict
+  local w=$1 tail40=$2 task meta
   task=$(window_to_task "$w" "$STATE")
   meta="$STATE/$task.meta"
   if [ -n "$task" ] && [ -f "$meta" ]; then
-    verdict=$(fm_busy_classify_meta "$meta" "$task" "$STATE" "$tail40")
+    WINDOW_BUSY_VERDICT=$(fm_busy_classify_meta "$meta" "$task" "$STATE" "$tail40")
   else
-    verdict=$(fm_busy_classify "$(window_backend "$w")" "$w" "$(window_harness "$w")" \
+    WINDOW_BUSY_VERDICT=$(fm_busy_classify "$(window_backend "$w")" "$w" "$(window_harness "$w")" \
       "${task:-unknown}" "$STATE" "$tail40")
   fi
-  case "$verdict" in
+  case "$WINDOW_BUSY_VERDICT" in
     busy\ *) return 0 ;;
     *) return 1 ;;
   esac
@@ -4612,10 +4613,20 @@ EOF
     # content cannot suppress stale detection. Read once per window per poll and
     # reused below so a busy verdict is consistent within one cycle.
     if window_is_busy "$w" "$tail40"; then busy_now=0; else busy_now=1; fi
+    launch_seed_alarm=0
+    case "$WINDOW_BUSY_VERDICT" in
+      'unknown launch-'*) launch_seed_alarm=1 ;;
+    esac
     if [ "$h" = "$prev" ]; then
       n=$(( $(cat "$cf" 2>/dev/null || echo 0) + 1 ))
       echo "$n" > "$cf"
-      if [ "$n" -ge 2 ] && [ "$busy_now" -ne 0 ]; then
+      if [ "$launch_seed_alarm" -ne 0 ]; then
+        # An untouched launch seed is deliberately unknown, not proof of a
+        # running turn. Keep that safety classification, but retain the bounded
+        # wedge alarm from the seed age alone, including the first unchanged
+        # capture and diagnostic launch-auth or launch-prompt classifications.
+        wedge_timer_check "$w" "$ssf" "unconfirmed launch" "$ewf" "$task" "$h" "$dialog"
+      elif [ "$n" -ge 2 ] && [ "$busy_now" -ne 0 ]; then
         # The pane is idle/stale at hash $h. Triage decides whether this wakes
         # firstmate. Detection itself is unchanged from above.
         if [ "$kind" = secondmate ]; then
@@ -4793,7 +4804,9 @@ EOF
       echo 0 > "$cf"
       paused_bound=1
       [ "$busy_now" -ne 0 ] || paused_wait_superseded "$w" "$task" || true
-      if [ "$busy_now" -eq 0 ] && busy_turn_over_age "$task"; then
+      if [ "$launch_seed_alarm" -ne 0 ]; then
+        wedge_timer_check "$w" "$ssf" "unconfirmed launch" "$ewf" "$task" "$h" "$dialog"
+      elif [ "$busy_now" -eq 0 ] && busy_turn_over_age "$task"; then
         busy_turn_bound_check "$w" "$task" "$h" "$ssf" "$ewf" "$dialog" && paused_bound=0
       else
         wedge_episode_end "$key"
