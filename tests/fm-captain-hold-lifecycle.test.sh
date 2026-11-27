@@ -446,6 +446,8 @@ test_completion_gate_attests_and_transfers() {
 working: report drafted
 needs-decision [key=route]: choose route north or route south
 needs-decision [key=access]: choose open or restricted sample access
+needs-decision [key=old-choice]: obsolete choice
+resolved [key=old-choice]: already answered
 EOF
   cat > "$home/data/$id/report.md" <<'EOF'
 # Sample systems review
@@ -453,6 +455,25 @@ EOF
 Two choices remain unresolved: the route and the sample access level.
 A separate recommendation is already resolved and requires no captain action.
 EOF
+
+  mv "$home/state/$id.status" "$home/saved.status"
+  if run_teardown "$home" "$id" > "$home/unreviewed.out" 2> "$home/unreviewed.err"; then
+    fail "teardown accepted a scout without an inventory review"
+  fi
+  assert_grep "complete $id --none" "$home/unreviewed.err" "no-key refusal omitted the no-decisions command"
+  assert_no_grep "Blocking captain-decision key:" "$home/unreviewed.err" "no-key refusal invented a decision"
+  mv "$home/saved.status" "$home/state/$id.status"
+
+  if run_teardown "$home" "$id" > "$home/refused.out" 2> "$home/refused.err"; then
+    fail "teardown accepted an unreviewed scout with open decisions"
+  fi
+  assert_grep "Blocking captain-decision key: route" "$home/refused.err" "refusal omitted the route key"
+  assert_grep "Blocking captain-decision key: access" "$home/refused.err" "refusal omitted the access key"
+  assert_no_grep "Blocking captain-decision key: old-choice" "$home/refused.err" "refusal included a resolved key"
+  assert_grep "complete $id <captain-held-task-id>..." "$home/refused.err" "refusal omitted the completion command"
+  assert_present "$home/state/$id.meta" "refused teardown removed metadata"
+  assert_present "$home/data/$id/report.md" "refused teardown removed the report"
+  assert_no_grep "captain-held" "$home/state/$id.status" "refusal transferred a decision"
 
   if run_captain "$home" complete "$id" --none > "$home/none.out" 2> "$home/none.err"; then
     fail "--none attested while captain calls were still open in the status stream"
@@ -506,6 +527,19 @@ EOF
       and (.gates | any(.id == "sample-route-call") | not)
   ' >/dev/null || fail "Bearings did not surface the captain-held task: $json"
 
+  # A later status decision invalidates the reviewed inventory. The refusal
+  # must give a runnable command using the existing durable inventory.
+  printf 'needs-decision [key=follow-up]: another route choice\n' >> "$home/state/$id.status"
+  if run_teardown "$home" "$id" > "$home/reopened.out" 2> "$home/reopened.err"; then
+    fail "teardown accepted a newly opened decision"
+  fi
+  assert_grep "Blocking captain-decision key: follow-up" "$home/reopened.err" "refusal omitted the new key"
+  assert_grep "complete $id sample-route-call" "$home/reopened.err" "refusal omitted the existing inventory"
+  PATH="$home/fakebin:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" bash -c \
+    "$(grep '^Recovery command: ' "$home/reopened.err" | cut -d' ' -f3-)" >/dev/null \
+    || fail "the printed recovery command did not clear the completion requirement"
+  run_captain "$home" open sample-route-call >/dev/null \
+    || fail "recovery answered the captain-held task instead of preserving it"
   run_teardown "$home" "$id" >/dev/null 2> "$home/teardown.err" \
     || fail "reviewed investigation teardown failed: $(cat "$home/teardown.err")"
   tasks_in "$home" "done" "$id" --report "data/$id/report.md" --keep 0 >/dev/null \

@@ -88,6 +88,8 @@
 # declared scratch and the report at data/<task-id>/report.md is the work
 # product. Teardown proceeds only once the report exists and the shared
 # unresolved-decision completion gate verifies its captain-held inventory.
+# A completion refusal lists open status decision keys and a home-scoped
+# recovery command; missing inventory ids remain explicit placeholders.
 # A scratch copy (kind=scout) and a --force run discard untracked content.
 # Treehouse's return resets with `git clean -fd`, which never deletes a nested
 # git repository, so the pool slot stays dirty and later checkouts skip it.
@@ -3780,7 +3782,34 @@ if [ "$KIND" = scout ] && [ "$FORCE" != "--force" ]; then
   if ! FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" \
       FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-captain-hold.sh" verify "$ID" >/dev/null; then
     echo "REFUSED: scout task $ID has not passed the captain-call completion gate." >&2
-    echo "Inventory its report and any visual review through bin/fm-captain-hold.sh before teardown." >&2
+    # shellcheck source=bin/fm-classify-lib.sh
+    . "$SCRIPT_DIR/fm-classify-lib.sh"
+    TEARDOWN_OPEN_DECISIONS=$(status_open_decisions "$STATE/$ID.status")
+    while IFS=$'\t' read -r decision_key _verb _summary; do
+      [ -n "$decision_key" ] || continue
+      printf 'Blocking captain-decision key: %s\n' "$decision_key" >&2
+    done <<EOF
+$TEARDOWN_OPEN_DECISIONS
+EOF
+    echo "Review its report and any visual review, then complete the captain-held inventory (this does not answer the decisions)." >&2
+    TEARDOWN_DECISION_KEYS=$(fm_meta_get "$META" decision_keys)
+    printf 'Recovery command: FM_HOME=%q FM_STATE_OVERRIDE=%q FM_DATA_OVERRIDE=%q FM_CONFIG_OVERRIDE=%q %q complete %q' \
+      "$FM_HOME" "$STATE" "$DATA" "$CONFIG" "$SCRIPT_DIR/fm-captain-hold.sh" "$ID" >&2
+    if [ -n "$TEARDOWN_DECISION_KEYS" ]; then
+      while IFS= read -r decision_id; do
+        [ -n "$decision_id" ] || continue
+        printf ' %q' "$decision_id" >&2
+      done <<EOF
+$(printf '%s\n' "$TEARDOWN_DECISION_KEYS" | tr ',' '\n')
+EOF
+      printf '\n' >&2
+    elif [ -n "$TEARDOWN_OPEN_DECISIONS" ]; then
+      printf ' <captain-held-task-id>...\n' >&2
+      echo "Replace <captain-held-task-id>... with the durable held tasks for these keys; register them through bin/fm-captain-hold.sh hold first." >&2
+    else
+      printf ' --none\n' >&2
+      echo "Use --none only if the reviewed report and visual review have no unresolved captain call; otherwise supply the captain-held task ids." >&2
+    fi
     exit 1
   fi
 fi
