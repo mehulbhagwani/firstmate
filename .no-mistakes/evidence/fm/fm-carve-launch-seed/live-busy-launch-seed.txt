@@ -1,0 +1,6 @@
+scenario=live semantic busy classifier
+fresh=busy fm-spawn
+aged=unknown launch-unconfirmed
+started=busy pi-ext
+record=v1 gen=g1795905302.84686.2060 seq=2 state=busy source=pi-ext event=agent-start ts=1795905302
+
