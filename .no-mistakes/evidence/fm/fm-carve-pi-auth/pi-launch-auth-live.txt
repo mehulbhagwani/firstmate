@@ -1,0 +1,8 @@
+# live claude version: 2.1.332 (Claude Code)
+ok - claude: a real launch parked on its own rendered trust dialog surfaces through the watcher gate
+# live pi version: 1.6.0
+ok - pi, pi-signed, omp: a real Pi-engine launch parked on its own rendered trust dialog surfaces through the watcher gate
+ok - pi 1.6.0: a real rejected first prompt never records a session or reads busy
+# pi-signed not installed - launch-auth signature not checked
+# gemini not installed - launch-prompt signature not checked
+# checked 3 launch-state signature(s) against real installed binaries
