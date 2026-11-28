@@ -1,0 +1,3 @@
+ok - the watcher stops escalating a reviewed idle scout but still escalates an unfinished one
+
+exit_status=0
