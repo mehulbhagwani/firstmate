@@ -29,6 +29,8 @@
 #      slash) keeps its exit-3 delivered-unconfirmed contract, never closes a
 #      --resolve-key decision unconfirmed, and keeps a marked expectation
 #      armed.
+#   9. One bounded read of an exact record/correlation distinguishes enqueue
+#      from acknowledgement, without endpoint calls or another recovery loop.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -92,6 +94,14 @@ esac
 exit 0
 SH
   chmod +x "$fb/tmux"
+  # Never let an installed Herdr reach a host-global socket from this fixture.
+  # A synthetic unreachable endpoint reproduces an unproved doorbell safely.
+  cat > "$fb/herdr" <<'SH'
+#!/usr/bin/env bash
+[ -z "${FM_FAKE_HERDR_LOG:-}" ] || printf '%s\n' "$*" >> "$FM_FAKE_HERDR_LOG"
+exit 1
+SH
+  chmod +x "$fb/herdr"
   cat > "$fb/sleep" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -820,6 +830,134 @@ test_local_pending_does_not_close_resolve_key() {
   pass "fm-send local: an unconfirmed submit still never closes a --resolve-key decision"
 }
 
+test_remote_exact_ack_observation() {
+  local dir fb ssh_log home rhome rec corr other_corr out rc before handled before_calls empty_home
+  dir="$TMP_ROOT/remote-ack"; mkdir -p "$dir"
+  fb=$(make_stubs "$dir"); ssh_log="$dir/ssh.log"; : > "$ssh_log"
+  rhome=$(setup_remote_secondmate_home remote-ack)
+  home=$(setup_remote_parent_home remote-ack "$rhome")
+  other_corr=0011223344556677
+  : > "$dir/herdr.log"
+  send_env "$fb" "$home" "$ssh_log" FM_FAKE_HERDR_LOG="$dir/herdr.log" \
+    "$SEND" rsm "fixture request quoting corr=$other_corr" > "$dir/send.out" 2> "$dir/send.err" \
+    || fail 'unproved doorbell must still leave the existing durable-enqueue success contract'
+  rec=$(remote_inbox_records "$rhome" | head -1)
+  [ -n "$rec" ] || fail 'the request did not reach the disposable remote inbox'
+  corr=$(fm_pending_reply_get "$(pending_record "$home")" corr_id)
+  before=$(cat "$(pending_record "$home")")
+  before_calls=$(wc -l < "$dir/herdr.log" | tr -d ' ')
+  cp "$rec" "$dir/request-before.msg"
+
+  probe_remote_ack() {
+    send_env "$fb" "$home" "$ssh_log" FM_FAKE_HERDR_LOG="$dir/herdr.log" \
+      "$ROOT/bin/fm-on.sh" rsm fm-remote-secondmate-control.sh inbox-ack rsm "$@"
+  }
+
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 3 "$rc" 'enqueue is not acknowledgement; the exact pending record must remain unacknowledged'
+  assert_contains "$out" 'state=pending' 'pending acknowledgement is explicit'
+  assert_contains "$out" "corr=$corr" 'observation names the existing correlation'
+  cmp "$rec" "$dir/request-before.msg" || fail 'pending observation modified the request'
+
+  handled="${rec%/*}/handled/${rec##*/}"
+  mv "$rec" "$handled"
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 0 "$rc" 'the exact matching handled record proves acknowledgement'
+  assert_contains "$out" 'state=acknowledged' 'handled is the only positive acknowledgement'
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" "$other_corr" 2>&1) || rc=$?
+  expect_code 1 "$rc" 'a correlation quoted in payload cannot acknowledge that other request'
+  assert_contains "$out" 'state=unconfirmed' 'mismatch cannot report acknowledgement'
+
+  # A second probe is only a read, never another send or automatic re-ring.
+  probe_remote_ack "${rec##*/}" "$corr" >/dev/null || fail 'acknowledgement replay changed its result'
+  [ "$(wc -l < "$dir/herdr.log" | tr -d ' ')" = "$before_calls" ] \
+    || fail 'an acknowledgement probe contacted a terminal endpoint'
+  [ "$(find "$rhome/state/parent-route/rsm.inbox" -name '*.msg' | wc -l | tr -d ' ')" = 1 ] \
+    || fail 'observation duplicated a durable demand'
+  [ "$(cat "$(pending_record "$home")")" = "$before" ] \
+    || fail 'inbox acknowledgement must not resolve or rewrite the parent reply expectation'
+
+  # Force the actual record reader to lose a pending path to an acknowledgement
+  # move. The single resample must follow the exact basename into handled/.
+  mv "$handled" "$rec"
+  cat > "$fb/dd" <<'SH'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = "if=$FM_ACK_MOVE_SOURCE" ] && [ -f "$FM_ACK_MOVE_SOURCE" ]; then
+    mv "$FM_ACK_MOVE_SOURCE" "$FM_ACK_MOVE_DEST"
+    break
+  fi
+done
+exec "$FM_REAL_DD" "$@"
+SH
+  chmod +x "$fb/dd"
+  rc=0
+  out=$(send_env "$fb" "$home" "$ssh_log" FM_FAKE_HERDR_LOG="$dir/herdr.log" \
+    FM_ACK_MOVE_SOURCE="$rec" FM_ACK_MOVE_DEST="$handled" FM_REAL_DD="$(command -v dd)" \
+    "$ROOT/bin/fm-on.sh" rsm fm-remote-secondmate-control.sh inbox-ack rsm "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 0 "$rc" 'an acknowledgement move during the read must follow the same record'
+  assert_absent "$rec" 'the race fixture must actually move the pending path'
+  assert_present "$handled" 'the race fixture must retain the acknowledged record'
+  rm "$fb/dd"
+
+  rc=0
+  out=$(probe_remote_ack ../001.msg "$corr" 2>&1) || rc=$?
+  expect_code 2 "$rc" 'record traversal must be rejected'
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" invalid 2>&1) || rc=$?
+  expect_code 2 "$rc" 'invalid correlation must be rejected'
+  rc=0
+  out=$(probe_remote_ack 999.msg "$corr" 2>&1) || rc=$?
+  expect_code 1 "$rc" 'a missing record cannot prove acknowledgement'
+
+  cp "$handled" "$rec"
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 1 "$rc" 'both pending and handled copies are contradictory, not acknowledgement'
+  rm "$rec"
+  mv "$handled" "$dir/saved.msg"
+  ln -s "$dir/saved.msg" "$handled"
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 1 "$rc" 'symlink records cannot prove acknowledgement'
+  rm "$handled"
+  printf 'malformed record without a body separator\n' > "$handled"
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 1 "$rc" 'malformed records cannot prove acknowledgement'
+  printf 'schema=wrong\n--\n%scorr=%s unrelated body\n' "$FM_FROMFIRST_MARK" "$corr" > "$handled"
+  rc=0
+  out=$(probe_remote_ack "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 1 "$rc" 'a matching correlation in an invalid record schema cannot prove acknowledgement'
+  cp "$dir/saved.msg" "$handled"
+
+  empty_home="$dir/no-state-home"
+  mkdir -p "$empty_home/bin"
+  printf 'rsm\n' > "$empty_home/.fm-secondmate-home"
+  printf '# fixture\n' > "$empty_home/AGENTS.md"
+  rc=0
+  FM_HOME="$empty_home" "$ROOT/bin/fm-remote-secondmate-control.sh" inbox-ack rsm "${rec##*/}" "$corr" \
+    > "$dir/no-state.out" 2>&1 || rc=$?
+  expect_code 1 "$rc" 'missing state remains unconfirmed'
+  assert_absent "$empty_home/state" 'a read-only probe must not create a missing state directory'
+
+  # A bounded read with unavailable transport is unknown, never a retry/send.
+  rc=0
+  # shellcheck disable=SC2016 # Expansion belongs to the bounded child shell.
+  out=$(send_env "$fb" "$home" "$ssh_log" FM_FAKE_SSH_HANG=5 \
+    bash -c '. "$1/bin/fm-timeout-lib.sh"; fm_run_timed 1 "$1/bin/fm-on.sh" rsm fm-remote-secondmate-control.sh inbox-ack rsm "$2" "$3"' \
+    _ "$ROOT" "${rec##*/}" "$corr" 2>&1) || rc=$?
+  expect_code 124 "$rc" 'a stalled acknowledgement read must stay bounded and unconfirmed'
+  [ "$(wc -l < "$dir/herdr.log" | tr -d ' ')" = "$before_calls" ] \
+    || fail 'a bounded failed observation caused terminal input'
+  unset -f probe_remote_ack
+  pass 'remote inbox: enqueue versus exact correlated acknowledgement is observable without re-ring, duplicate demand or reply resolution'
+}
+
+test_remote_exact_ack_observation
 test_remote_large_steer_uses_stdin
 test_remote_steer_lands_in_remote_inbox
 test_remote_rerun_is_idempotent

@@ -8,6 +8,16 @@
 #   fm-remote-secondmate-control.sh route <id>
 #   fm-remote-secondmate-control.sh send <id> <message> [fire-and-forget]
 #   fm-remote-secondmate-control.sh send-stdin <id> [fire-and-forget]  # message on stdin
+#   fm-remote-secondmate-control.sh inbox-ack <id> <NNN.msg> <corr-id>
+#     One read-only observation of the exact record and existing correlation.
+#     Exit 0 only for its matching handled/ record; exit 3 for pending; exit 1
+#     for missing, unsafe, mismatched or contradictory evidence; exit 2 for usage.
+#     No endpoint, enqueue, doorbell, retry or reply-resolution action occurs.
+#     Bound the ONE transport read with fm_run_timed, e.g. 30 seconds around
+#     fm-on.sh <route> fm-remote-secondmate-control.sh inbox-ack <id> <NNN.msg> <corr>.
+#     Timeout/transport failure is unknown, never acknowledgement or permission
+#     to resend. Use the record basename from the enqueue notice and the same
+#     parent correlation; an inbox acknowledgement is not a completed task.
 #   fm-remote-secondmate-control.sh key <id> <key>
 #   fm-remote-secondmate-control.sh capture <id> [lines]
 #   fm-remote-secondmate-control.sh observe <id>
@@ -81,6 +91,14 @@ if [ "${1:-}" = retire ] && [ ! -e "$TARGET_HOME" ] && [ ! -L "$TARGET_HOME" ]; 
     2:|3:|3:--force) validate_id "$2"; printf 'already-retired: %s\n' "$2"; exit 0 ;;
     *) usage ;;
   esac
+fi
+
+# The ordinary library preamble can create a missing state directory.
+# A read-only acknowledgement probe must not do that or follow a state link.
+if [ "${1:-}" = inbox-ack ]; then
+  [ -d "$TARGET_HOME/state" ] && [ ! -L "$TARGET_HOME/state" ] \
+    || die 'inbox acknowledgement is unconfirmed: no safe existing state directory'
+  export FM_STATE_OVERRIDE="$TARGET_HOME/state"
 fi
 
 # shellcheck source=bin/fm-backend.sh
@@ -415,6 +433,72 @@ cmd_send_body() {
   esac
 }
 
+# A record pointer and correlation identify the original demand without another
+# send, queue scan or new recovery loop. The existing parent owns all resends.
+cmd_inbox_ack() {
+  local id=$1 name=$2 corr=$3 dir pending handled path body token found schema
+  local result=unconfirmed reason=missing rc=1 sample
+  validate_id "$id"
+  if ! [[ "$name" =~ ^[0-9]+[.]msg$ ]] || [ "${#name}" -gt 36 ] \
+    || ! [[ "$corr" =~ ^[a-fA-F0-9]{16}$ ]]; then
+    printf 'error: inbox-ack requires one numeric NNN.msg basename and one 16-hex correlation\n' >&2
+    return 2
+  fi
+  corr=$(printf '%s' "$corr" | tr 'A-F' 'a-f')
+  validate_home "$id"
+  dir=$(fm_task_inbox_dir "$CONTROL_STATE" "$id")
+  pending="$dir/$name"
+  handled="$dir/handled/$name"
+  # At most one resample handles an acknowledgement move during the read.
+  # It does not wait for or cause acknowledgement.
+  for sample in 1 2; do
+    if [ -L "$CONTROL_STATE" ] || [ -L "$dir" ] || [ -L "$dir/handled" ] \
+      || [ -L "$pending" ] || [ -L "$handled" ]; then
+      reason=unsafe-path; break
+    fi
+    if [ -e "$pending" ] && [ -e "$handled" ]; then
+      reason=contradictory-records; break
+    fi
+    if [ -f "$handled" ]; then
+      path=$handled
+    elif [ -f "$pending" ]; then
+      path=$pending
+    else
+      reason=missing; break
+    fi
+    if ! IFS= read -r schema < "$path"; then
+      reason=unreadable; continue
+    fi
+    if [ "$schema" != schema=fm-task-inbox.v1 ]; then
+      reason=malformed-record; break
+    fi
+    if ! body=$(fm_task_inbox_body "$path"); then
+      reason=unreadable; continue
+    fi
+    # Only the leading marked correlation identifies this request.
+    # A quoted correlation anywhere in its payload proves nothing.
+    case "$body" in
+      "$FM_FROMFIRST_MARK"*) body=${body#"$FM_FROMFIRST_MARK"} ;;
+      *) reason=correlation-mismatch; break ;;
+    esac
+    token=${body%%[[:space:]]*}
+    found=$(fm_pending_reply_extract_corr "$token")
+    if [ "${#token}" -ne 21 ] || [ "$found" != "$corr" ]; then
+      reason=correlation-mismatch; break
+    fi
+    [ ! -L "$path" ] && [ -f "$path" ] || { reason=changed-during-read; continue; }
+    if [ "$path" = "$handled" ] && [ ! -e "$pending" ] && [ ! -L "$pending" ]; then
+      result=acknowledged reason=handled rc=0
+      break
+    fi
+    [ ! -e "$handled" ] && [ ! -L "$handled" ] || { reason=changed-during-read; continue; }
+    result=pending reason=awaiting-inbox-ack rc=3
+    break
+  done
+  printf 'inbox-ack: state=%s task=%s record=%s corr=%s reason=%s\n' "$result" "$id" "$name" "$corr" "$reason"
+  return "$rc"
+}
+
 cmd_send() {
   local id=$1 message=$2 delivery_mode=${3:-}
   [ "$#" -ge 2 ] && [ "$#" -le 3 ] || usage
@@ -564,6 +648,7 @@ case "${1:-}" in
   route) shift; [ "$#" -eq 1 ] || usage; cmd_route "$1" ;;
   send) shift; [ "$#" -ge 2 ] && [ "$#" -le 3 ] || usage; cmd_send "$@" ;;
   send-stdin) shift; [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage; cmd_send_stdin "$@" ;;
+  inbox-ack) shift; [ "$#" -eq 3 ] || usage; cmd_inbox_ack "$@" ;;
   key) shift; [ "$#" -eq 2 ] || usage; cmd_key "$@" ;;
   capture) shift; [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage; cmd_capture "$@" ;;
   observe) shift; [ "$#" -eq 1 ] || usage; cmd_observe "$@" ;;

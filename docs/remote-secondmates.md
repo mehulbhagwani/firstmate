@@ -496,6 +496,8 @@ The [`fm-send.sh` header](../bin/fm-send.sh) owns the exact delivery-status cont
 A routed request is delivered as a durable record in the remote home's steering inbox plus a best-effort doorbell, a constant line rung into the terminal.
 It is never delivered by typing the payload into the pane.
 Exit 0 means the record durably exists.
+The read-only `inbox-ack` probe in [`fm-remote-secondmate-control.sh`](../bin/fm-remote-secondmate-control.sh) distinguishes exact correlated acknowledgement without another send; its header owns the bounded invocation and outcomes.
+Inbox acknowledgement does not settle the parent's request for a completed report.
 
 ### Retries and safe resends
 
