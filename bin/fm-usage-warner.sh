@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# fm-usage-warner.sh - opt-in local threshold warner for Claude usage windows.
+# fm-usage-warner.sh - opt-in local usage-window threshold warner.
+# Optional config/usage-warner-target binds one explicit provider/profile.
+# Profile reads require quota-axi --profile-only and never discover other seats.
+# A Pi Codex binding also requires matching accountId in its selected agent dir.
+# No target retains the historical default Claude read.
+# A target change resets threshold history; malformed targets never fall back.
 #
 # Usage:
 #   fm-usage-warner.sh [check]
@@ -7,7 +12,7 @@
 #   fm-usage-warner.sh disarm
 #   fm-usage-warner.sh --help
 #
-# A THRESHOLD WARNER, NOT A USAGE VIEWER. quota-axi is the one Claude-quota
+# A THRESHOLD WARNER, NOT A USAGE VIEWER. quota-axi is the one quota
 # reader this fleet depends on (bin/fm-quota-axi-lib.sh); this script never
 # re-implements that read, and never renders a live percentage report. All it
 # adds is: run that existing read, and speak once when a configured window
@@ -28,13 +33,14 @@
 # therefore gains no behaviour change, no new failure mode, and no new hard
 # dependency.
 #
-# The read: quota-axi --provider claude --json --full --no-credential-refresh,
-# bounded by fm_run_timed. `--no-credential-refresh` keeps every call strictly
-# read-only; this script never passes `--allow-keychain-prompt` or any other
+# Default read: quota-axi --provider claude --json --full --no-credential-refresh.
+# An explicit target adds --profile-only and sets exactly one profile directory.
+# The capability probe and read share one fm_run_timed bound.
+# `--no-credential-refresh` keeps every call strictly read-only; this script never passes `--allow-keychain-prompt` or any other
 # credential-refreshing flag, and never installs, refreshes, or writes a
 # credential. The snapshot is validated with fm_quota_json_valid and the
-# provider row is selected with FM_QUOTA_ROW_JQ's quota_row, the same join the
-# dispatch consumers use, so this never invents a second selection rule.
+# default provider row uses FM_QUOTA_ROW_JQ's quota_row, the dispatch join.
+# A profile-only response must contain exactly one fresh matching row.
 # Per-window percentages come from that row's `windows[]` entries, which carry
 # quota-axi's own window ids; each entry is filtered on the types this script
 # needs, because fm_quota_json_valid constrains quotaSemantics rather than
@@ -80,6 +86,9 @@ CHECK_SHIM="$STATE/$CHECK_ID.check.sh"
 CHECK_TRUST="$STATE/$CHECK_ID.check-trust"
 REGISTER_BIN="$SCRIPT_DIR/fm-check-register.sh"
 PROVIDER=claude
+PROFILE=
+BINDING=claude:default
+TARGET="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}/usage-warner-target"
 MAX_LINE=1000
 
 # shellcheck source=bin/fm-timeout-lib.sh
@@ -96,7 +105,7 @@ MAX_LINE=1000
 usage() {
   cat <<'EOF'
 Usage:
-  fm-usage-warner.sh [check]   read Claude usage once and warn only on a new
+  fm-usage-warner.sh [check]   read bound usage once and warn only on a new
                                 threshold crossing (silent when unconfigured,
                                 unchanged, or nothing crossed)
   fm-usage-warner.sh arm       write and register state/usage-warner.check.sh
@@ -107,6 +116,8 @@ Usage:
 Thresholds are read from config/usage-warner (local, gitignored), whose schema
 is owned by docs/configuration.md ("Local Claude usage warner").
 Banners are always silent; a sound:off line is accepted and changes nothing.
+Optional config/usage-warner-target binds an explicit provider/profile.
+Without it, the historical default Claude read is unchanged.
 See docs/usage-warner.md for the behaviour reference and
 docs/examples/usage-warner for a starting point.
 EOF
@@ -168,9 +179,45 @@ id_in_list() {
   printf '%s\n' "$1" | grep -qxF -- "$2"
 }
 
+# Resolve only explicit, non-secret binding data. Never source config as code.
+# Profile-only reads select exactly one credential file, bypassing discovery.
+resolve_target() {
+  local pi_dir account profile_account
+  PROVIDER=claude PROFILE='' BINDING=claude:default
+  [ -e "$TARGET" ] || [ -L "$TARGET" ] || return 0
+  command -v jq >/dev/null 2>&1 || { printf 'jq is not installed\n'; return 1; }
+  if [ ! -f "$TARGET" ] || [ -L "$TARGET" ] || ! jq -e '
+    type == "object" and
+    ((keys - ["provider", "profile", "pi_agent_dir"]) | length == 0) and
+    (.provider == "codex" or .provider == "claude") and
+    (.profile | type == "string" and startswith("/") and (test("[\u0000-\u001f]") | not)) and
+    ((has("pi_agent_dir") | not) or
+      (.provider == "codex" and (.pi_agent_dir | type == "string" and startswith("/") and (test("[\u0000-\u001f]") | not))))
+    ' "$TARGET" >/dev/null 2>&1; then
+    printf 'invalid usage-warner-target; no account was read\n'; return 1
+  fi
+  PROVIDER=$(jq -r .provider "$TARGET")
+  PROFILE=$(jq -r .profile "$TARGET")
+  BINDING=$(jq -cn --arg p "$PROVIDER" --arg d "$PROFILE" '{provider:$p,profile:$d}')
+  pi_dir=$(jq -r '.pi_agent_dir // empty' "$TARGET")
+  if [ -n "$pi_dir" ]; then
+    account=$(jq -er '."openai-codex".accountId | select(type == "string" and length > 0)' "$pi_dir/auth.json" 2>/dev/null) || {
+      printf 'cannot verify the selected Pi account identity\n'; return 1;
+    }
+    profile_account=$(jq -er '.tokens.account_id | select(type == "string" and length > 0)' "$PROFILE/auth.json" 2>/dev/null) || {
+      printf 'cannot verify the bound Codex profile identity\n'; return 1;
+    }
+    [ "$account" = "$profile_account" ] || {
+      printf 'Pi account differs from the bound Codex profile; no account was read\n'; return 1;
+    }
+    BINDING=$(jq -cn --arg p "$PROVIDER" --arg d "$PROFILE" --arg a "$pi_dir" --arg i "$account" \
+      '{provider:$p,profile:$d,pi_agent_dir:$a,account:$i}')
+  fi
+}
+
 # --- the one read ---------------------------------------------------------
 # On success (exit 0), prints "<window-id>\t<percentUsed>" once per window
-# quota-axi returns for $PROVIDER's default account. On failure (exit 1),
+# quota-axi returns for the selected account. On failure (exit 1),
 # prints one plain-text reason instead - the caller is always invoked through
 # command substitution, which runs this function in a subshell, so a side
 # channel global would never make it back to the caller; the captured stdout
@@ -178,10 +225,12 @@ id_in_list() {
 # bin/fm-quota-axi-lib.sh's dispatch consumers already use to pick a provider's
 # row, so this never invents a second selection rule; an empty lane resolves to
 # the default account on a schema-6 snapshot, matching schema 5's single row
-# per provider. Account or seat switching is out of scope for this feature, so
-# only the default lane is ever read here.
+# per provider. Explicit targets instead read only the named profile and accept
+# its sole provider row. No account switch or default fallback is performed.
 usage_warner_read() {
   local json rc=0 rows
+  local -a command_args=()
+  resolve_target || return 1
   command -v quota-axi >/dev/null 2>&1 || {
     printf 'quota-axi is not installed\n'
     return 1
@@ -194,10 +243,29 @@ usage_warner_read() {
     printf 'quota-axi read not measured: FM_CHECK_TIMEOUT of %ss leaves no room for a read\n' "$CHECK_TIMEOUT"
     return 1
   fi
-  json=$(fm_run_timed "$READ_TIMEOUT_SECS" quota-axi --provider "$PROVIDER" --json --full --no-credential-refresh 2>/dev/null)
+  if [ -n "$PROFILE" ]; then
+    # Capability probe and read share ONE timeout, including child processes.
+    # shellcheck disable=SC2016 # Variables belong to the bounded child shell.
+    command_args=(bash -c '
+      help=$(quota-axi --help) || exit 76
+      case "$help" in *--profile-only*) ;; *) exit 76 ;; esac
+      exec "$@"
+      ' _ env)
+    case "$PROVIDER" in
+      codex) command_args+=("CODEX_HOME=$PROFILE") ;;
+      claude) command_args+=("CLAUDE_CONFIG_DIR=$PROFILE") ;;
+    esac
+    command_args+=(quota-axi --provider "$PROVIDER" --profile-only --json --full --no-credential-refresh)
+  else
+    command_args=(quota-axi --provider "$PROVIDER" --json --full --no-credential-refresh)
+  fi
+  json=$(fm_run_timed "$READ_TIMEOUT_SECS" "${command_args[@]}" 2>/dev/null)
   rc=$?
   if [ "$rc" -eq 124 ]; then
     printf 'quota-axi read did not finish within the %ss budget\n' "$READ_TIMEOUT_SECS"
+    return 1
+  elif [ "$rc" -eq 76 ]; then
+    printf 'quota-axi lacks verified --profile-only support; no account was read\n'
     return 1
   elif [ "$rc" -ne 0 ] || [ -z "$json" ]; then
     printf 'quota-axi read failed\n'
@@ -207,8 +275,15 @@ usage_warner_read() {
     printf 'quota-axi returned an unexpected response shape\n'
     return 1
   fi
-  rows=$(printf '%s\n' "$json" | jq -r --arg provider "$PROVIDER" --arg lane '' "$FM_QUOTA_ROW_JQ"'
-    quota_row(.; $provider; $lane) as $row
+  if [ -n "$PROFILE" ] && ! printf '%s\n' "$json" | jq -e --arg p "$PROVIDER" '
+    [.providers[] | select(.provider == $p)] | length == 1 and
+      (.[0].state.status == "fresh" and .[0].state.stale == false)
+    ' >/dev/null 2>&1; then
+    printf 'bound profile did not return one fresh provider row\n'; return 1
+  fi
+  rows=$(printf '%s\n' "$json" | jq -r --arg provider "$PROVIDER" --arg lane '' --arg profile "$PROFILE" "$FM_QUOTA_ROW_JQ"'
+    (if $profile != "" then [.providers[] | select(.provider == $provider)][0]
+     else quota_row(.; $provider; $lane) end) as $row
     | if ($row // null) == null then empty else
         ($row.windows // [])[]
         | select((.percentUsed | type) == "number")
@@ -233,14 +308,15 @@ usage_warner_read() {
 # silent form. sound:off in config/usage-warner therefore needs no extra
 # argument here; the default delivery already omits the clause.
 usage_warner_notify() {  # <summary>
-  local summary=$1 script='display notification (item 1 of argv) with title "Firstmate: Claude usage"'
+  local summary=$1 title='Firstmate: Claude usage'
+  [ "$PROVIDER" != codex ] || title='Firstmate: Codex usage'
   command -v osascript >/dev/null 2>&1 || {
     printf 'fm-usage-warner: osascript not found; cannot post a notification\n' >&2
     return 1
   }
   osascript -e 'on run argv' \
-    -e "$script" \
-    -e 'end run' "$summary" >/dev/null 2>&1
+    -e 'display notification (item 1 of argv) with title (item 2 of argv)' \
+    -e 'end run' "$summary" "$title" >/dev/null 2>&1
 }
 
 # --- de-dupe record -------------------------------------------------------
@@ -251,7 +327,7 @@ RECORD_NOTIFIED=
 # expand a v1 record's bare window ids into every configured directive for
 # that window, so RECORD_NOTIFIED always holds "<window-id>:<percent>" keys.
 record_read() {
-  local thresholds=$1 line in_notified=0 notified="" v1=0 id threshold
+  local thresholds=$1 line in_notified=0 notified="" v1=0 id threshold saved_binding=claude:default
   RECORD_REPORTED=
   RECORD_NOTIFIED=
   [ -f "$RECORD" ] || return 0
@@ -259,6 +335,7 @@ record_read() {
     case "$line" in
       "$RECORD_SCHEMA") continue ;;
       "$RECORD_SCHEMA_V1") v1=1 ;;
+      binding=*) saved_binding=${line#binding=} ;;
       reported=*) RECORD_REPORTED=${line#reported=} ;;
       notified-begin) in_notified=1 ;;
       notified-end) in_notified=0 ;;
@@ -270,6 +347,10 @@ record_read() {
         ;;
     esac
   done < "$RECORD"
+  if [ "$saved_binding" != "$BINDING" ]; then
+    RECORD_REPORTED='' RECORD_NOTIFIED=''
+    return 0
+  fi
   notified=${notified%$'\n'}
   if [ "$v1" -eq 1 ]; then
     while IFS=$'\t' read -r id threshold; do
@@ -292,6 +373,7 @@ record_write() {  # <reported-line> <notified-newline-list>
   chmod 0600 "$tmp" 2>/dev/null || { rm -f -- "$tmp"; return 1; }
   {
     printf '%s\n' "$RECORD_SCHEMA"
+    printf 'binding=%s\n' "$BINDING"
     printf 'reported=%s\n' "$reported"
     printf 'notified-begin\n'
     [ -z "$notified" ] || printf '%s\n' "$notified"
@@ -321,6 +403,9 @@ action_check() {
 check_locked() {
   local thresholds=$1 windows_out status_line="" read_out read_rc=0
 
+  # Resolve in this process too: usage_warner_read runs in a subshell, and the
+  # parent owns binding-scoped de-duplication and persistence.
+  resolve_target >/dev/null || true
   record_read "$thresholds"
 
   read_out=$(usage_warner_read)
@@ -377,7 +462,7 @@ shim_content() {
   local home=$1
   printf '%s\n' \
     '#!/usr/bin/env bash' \
-    '# Auto-generated by fm-usage-warner.sh - Claude usage threshold poll shim.' \
+    '# Auto-generated by fm-usage-warner.sh - usage threshold poll shim.' \
     '# The watcher validates these bytes, then dispatches the trusted check script.' \
     "export FM_HOME=$(printf '%q' "$home")" \
     "exec $(printf '%q' "$SCRIPT_DIR/fm-usage-warner.sh") check"
@@ -468,6 +553,7 @@ action_arm() {
     printf 'fm-usage-warner: no threshold configured at %s\n' "$CONFIG" >&2
     return 1
   fi
+  resolve_target >&2 || return 1
   mkdir -p "$STATE" || return 1
   local home want
   case "$FM_HOME" in

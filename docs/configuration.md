@@ -2913,7 +2913,8 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 
 ## Local Claude usage warner (config/usage-warner)
 
-`config/usage-warner` is an optional local, gitignored set of Claude usage-window thresholds.
+`config/usage-warner` is an optional local, gitignored set of usage-window thresholds.
+Without an explicit target, it retains the default Claude account read.
 It is opt-in and load-bearing: an unconfigured home sees no behaviour change, and [`bin/fm-usage-warner.sh`](../bin/fm-usage-warner.sh) refuses to arm without at least one valid threshold.
 This is a threshold warner, not a usage viewer - it runs the existing `quota-axi` read (`--no-credential-refresh`, never a credential-refreshing flag) and speaks only once when a configured window crosses a configured percentage, batching several crossings from the same read into one notification and re-arming once a window reads back below its threshold.
 Warnings post through macOS Notification Center, the same OS-level path the away-mode wedge alarm resolves to on this platform, without sourcing or coupling to that daemon's away-mode-specific config or rate limiting.
@@ -2934,6 +2935,21 @@ One threshold directive per non-empty, non-comment line, split on the last colon
 `<window-id>` is exactly the `id` field `quota-axi`'s own `--json` output already uses.
 `<percent>` is how much of that window has been CONSUMED, a whole number from 1 to 100, compared against the window's own `percentUsed`: `seven_day:90` warns once the weekly window is 90% used, with 10% of it left.
 See [`usage-warner.md`](usage-warner.md) for the full behaviour reference and [`docs/examples/usage-warner`](examples/usage-warner) for a starting point to copy into local `config/usage-warner`.
+
+### Explicit profile target
+
+Optional `config/usage-warner-target` is a local JSON object.
+It accepts `provider` (`codex` or `claude`), `profile` (an absolute credential-profile directory), and optional `pi_agent_dir`.
+Unknown fields, relative paths and control characters are invalid.
+When present, it uses `quota-axi --profile-only` and accepts exactly one fresh provider row, without account discovery or fallback.
+The installed `quota-axi` must advertise `--profile-only`; otherwise no quota read runs.
+For a Pi `openai-codex` launch, set `pi_agent_dir` to that launch's selected agent directory and `profile` to its existing matching Codex home.
+That binding requires equal non-empty account identities in Pi and Codex on every check; it never copies credentials.
+`pi_agent_dir` is supported only with `provider: codex`.
+The operator must verify the launch provider and selected agent directory before creating the target; the script never infers a seat from a home name.
+Changing the explicit target resets its threshold history instead of inheriting another seat's warnings.
+A malformed or mismatched target reports a standing failure and never reads the default Claude account.
+Window IDs remain provider-native: use the actual snapshot's `id`, not a translated Claude window name.
 
 Arm the check once per home with `bin/fm-usage-warner.sh arm`.
 That writes `state/usage-warner.check.sh` and binds its bytes with `bin/fm-check-register.sh`, so the existing watcher polls it on its normal cadence and turns a crossing into a `check:` wake; no separate schedule is involved.

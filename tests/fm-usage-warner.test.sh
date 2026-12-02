@@ -588,6 +588,122 @@ EOF
   pass "fm-usage-warner: overlapping checks warn once for one crossing"
 }
 
+# A profile-only fixture never opens credentials. It records the exact profile
+# and argv and returns a selectable snapshot from its private JSON file.
+fake_bound_quota() {
+  local dir=$1
+  mkdir -p "$dir"
+  cat > "$dir/quota-axi" <<'EOF'
+#!/usr/bin/env bash
+if [ "${1:-}" = --help ]; then
+  [ ! -f "${0%/*}/no-capability" ] && printf '%s\n' --profile-only
+  exit 0
+fi
+printf 'profile=%s args=%s\n' "${CODEX_HOME:-unset}" "$*" >> "$QUOTA_AXI_ARGV_LOG"
+cat "${0%/*}/snapshot.json"
+EOF
+  chmod +x "$dir/quota-axi"
+}
+
+bound_snapshot() {
+  local dir=$1 percent=$2
+  jq -n --argjson p "$percent" '{schemaVersion:6,providers:[{
+    provider:"codex",accountKey:"only-this-profile",state:{status:"fresh",stale:false},
+    quotaSemantics:{status:"unknown",effectiveAvailability:[]},
+    windows:[{id:"five_hour",percentUsed:$p},{id:"weekly",percentUsed:$p}]}]}' > "$dir/snapshot.json"
+}
+
+bound_target() {
+  local home=$1 profile=$2
+  mkdir -p "$profile" "$home/pi"
+  printf '%s\n' '{"tokens":{"account_id":"fixture-seat"}}' > "$profile/auth.json"
+  printf '%s\n' '{"openai-codex":{"accountId":"fixture-seat"}}' > "$home/pi/auth.json"
+  jq -n --arg p "$profile" --arg a "$home/pi" \
+    '{provider:"codex",profile:$p,pi_agent_dir:$a}' > "$home/config/usage-warner-target"
+}
+
+test_bound_pi_thresholds_and_identity() {
+  local home fakebin out profile
+  home=$(make_home bound-pi)
+  profile="$home/seat with space"
+  fakebin="$home/fakebin"
+  fake_bound_quota "$fakebin"
+  bound_target "$home" "$profile"
+  printf 'five_hour:80\nfive_hour:95\nweekly:80\nweekly:95\n' > "$home/config/usage-warner"
+  bound_snapshot "$fakebin" 79
+  out=$(run_check "$home" "$fakebin")
+  [ -z "$out" ] || fail "below threshold must stay quiet: $out"
+  bound_snapshot "$fakebin" 80
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'five_hour at 80% (>=80%)' '5h 80 crossing'
+  assert_contains "$out" 'weekly at 80% (>=80%)' 'week 80 crossing'
+  assert_not_contains "$out" '>=95%' '95 not reached'
+  out=$(run_check "$home" "$fakebin")
+  [ -z "$out" ] || fail "repeat must stay quiet: $out"
+  bound_snapshot "$fakebin" 95
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'five_hour at 95% (>=95%)' '5h 95 crossing'
+  assert_contains "$out" 'weekly at 95% (>=95%)' 'week 95 crossing'
+  assert_not_contains "$out" '>=80%' '80 already reported'
+  bound_snapshot "$fakebin" 79
+  run_check "$home" "$fakebin" >/dev/null
+  bound_snapshot "$fakebin" 95
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'five_hour at 95% (>=80%)' '5h 80 re-arm'
+  assert_contains "$out" 'five_hour at 95% (>=95%)' '5h 95 re-arm'
+  assert_contains "$out" 'weekly at 95% (>=80%)' 'week 80 re-arm'
+  assert_contains "$out" 'weekly at 95% (>=95%)' 'week 95 re-arm'
+  assert_contains "$(cat "$fakebin/.argv-log")" "profile=$profile args=--provider codex --profile-only --json --full --no-credential-refresh" 'exact explicit profile-only read'
+  printf '%s\n' '{"openai-codex":{"accountId":"different-seat"}}' > "$home/pi/auth.json"
+  : > "$fakebin/.argv-log"
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'Pi account differs' 'mismatched seat refuses'
+  [ ! -s "$fakebin/.argv-log" ] || fail 'mismatch must never read another seat'
+  out=$(run_check "$home" "$fakebin")
+  [ -z "$out" ] || fail 'standing mismatch should report once'
+  if PATH="$DARWIN_BIN:$fakebin:$PATH" FM_HOME="$home" "$WARNER" arm >/dev/null 2>&1; then
+    fail 'arming a mismatched Pi account must refuse'
+  fi
+  assert_absent "$home/state/usage-warner.check.sh" 'mismatch must not register a check'
+  pass 'fm-usage-warner: bound Pi seat, both windows/tiers, re-arm and identity refusal'
+}
+
+test_bound_target_refusal_and_scope() {
+  local home fakebin out
+  home=$(make_home bound-refusals)
+  fakebin="$home/fakebin"
+  fake_bound_quota "$fakebin"
+  bound_target "$home" "$home/seat-a"
+  printf 'weekly:80\n' > "$home/config/usage-warner"
+  bound_snapshot "$fakebin" 95
+  run_check "$home" "$fakebin" >/dev/null
+  bound_target "$home" "$home/seat-b"
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'weekly at 95%' 'new profile has independent history'
+  jq '.providers[0].state.stale=true' "$fakebin/snapshot.json" > "$fakebin/tmp.json"
+  mv "$fakebin/tmp.json" "$fakebin/snapshot.json"
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'one fresh provider row' 'stale profile is not usable'
+  bound_snapshot "$fakebin" 95
+  jq '.providers += [.providers[0] | .accountKey="other-account"]' "$fakebin/snapshot.json" > "$fakebin/tmp.json"
+  mv "$fakebin/tmp.json" "$fakebin/snapshot.json"
+  rm "$home/state/.usage-warner"
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'one fresh provider row' 'multiple accounts cannot silently select a fallback'
+  : > "$fakebin/no-capability"
+  : > "$fakebin/.argv-log"
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'lacks verified --profile-only' 'old quota cannot fall back'
+  [ ! -s "$fakebin/.argv-log" ] || fail 'unsupported profile-only must not read quota'
+  printf '%s\n' '{"provider":"codex","profile":"relative"}' > "$home/config/usage-warner-target"
+  out=$(run_check "$home" "$fakebin")
+  assert_contains "$out" 'invalid usage-warner-target' 'invalid target refused'
+  [ ! -s "$fakebin/.argv-log" ] || fail 'invalid target must not fall back to Claude'
+  pass 'fm-usage-warner: explicit scope history, stale/unsupported/malformed refusal'
+}
+
+test_bound_pi_thresholds_and_identity
+test_bound_target_refusal_and_scope
 test_help_and_usage
 test_notification_sound_preference
 test_unconfigured_home_stays_silent

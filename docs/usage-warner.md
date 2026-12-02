@@ -1,10 +1,13 @@
-# Local Claude usage threshold warner
+# Local usage threshold warner
 
-`bin/fm-usage-warner.sh` is an opt-in, macOS-only threshold warner for Claude usage windows.
+`bin/fm-usage-warner.sh` is an opt-in, macOS-only threshold warner for usage windows.
+It reads default Claude usage unless the operator binds an explicit credential profile.
 It is a warner, not a viewer: it never renders a live usage report, and it speaks only once when a configured window reaches a configured percentage of itself consumed.
 
 The read itself is not new.
-[`quota-axi`](configuration.md) is the one Claude-quota reader this fleet depends on, already exposing `--json`, `--full`, `--tui`, and `--no-credential-refresh`; this script runs that exact read (through `bin/fm-quota-axi-lib.sh`'s own provider-row join) and never re-implements it.
+[`quota-axi`](configuration.md) is the quota reader this fleet depends on; the warner uses its window data without reimplementing that read.
+Default Claude reads use `bin/fm-quota-axi-lib.sh`'s provider-row join.
+Explicit profile reads use `--profile-only` and require one fresh provider row.
 Every call passes `--no-credential-refresh`, so the read is strictly read-only; the script never passes `--allow-keychain-prompt` or any other credential-refreshing flag.
 
 ## Opt-in is load-bearing
@@ -18,8 +21,21 @@ Thresholds live in `config/usage-warner`, local and gitignored; its threshold an
 `<window-id>` reuses `quota-axi`'s own `--json` `id` vocabulary - `five_hour`, `seven_day`, `model:<name>`, and so on - rather than inventing a second one.
 A configured window id the account does not return is silently never compared: this is a local convenience feature, not a critical monitor, so a stale or unavailable id is not treated as a misconfiguration to flag.
 
-The two account-level windows, `five_hour` and `seven_day`, are the reliable targets: they exist for every account regardless of what per-model windows a given account happens to return.
+Use the bound provider's actual window IDs.
+Claude uses `five_hour` and `seven_day`; another provider can use different IDs or return only one window.
+A missing window is not proof of available quota.
 See [`docs/examples/usage-warner`](examples/usage-warner) for a starting point to copy into a local `config/usage-warner`.
+
+## Binding a Pi seat
+
+The [explicit target schema](configuration.md#explicit-profile-target) owns profile and Pi identity binding.
+A Pi `openai-codex` launch can bind its selected agent directory to an existing Codex home with the same account identity.
+This never reads every entry in `QUOTA_AXI_CODEX_HOMES`, changes a pin, refreshes a credential or switches accounts.
+The target must describe the verified launch, not a guessed seat.
+Arming checks that binding before it writes the polling shim.
+Each later check verifies the account identities again and refuses a mismatch.
+Use the provider's actual IDs for both warning tiers.
+If a window is absent, that window has no live coverage even when controlled threshold tests pass.
 
 ## Behaviour: one read, two callers, edge-triggered
 
@@ -57,7 +73,8 @@ Arm once per home with `bin/fm-usage-warner.sh arm` and remove it with `bin/fm-u
 ## What this never does
 
 Install, refresh, or write any credential; read or render a live usage report; or make `quota-axi` a dependency of anything beyond this one opt-in feature.
-Account or seat switching is explicitly out of scope: only the default account lane is ever read.
+Account or seat switching is explicitly out of scope.
+The reader uses either the historical default Claude lane or one explicit profile, never a fallback account.
 
 It also does not stop or pace anything: crossing a threshold posts a warning and nothing else, so dispatch, running work, and merge behaviour are all unchanged.
 Its coverage is exactly what `quota-axi` can see locally.
