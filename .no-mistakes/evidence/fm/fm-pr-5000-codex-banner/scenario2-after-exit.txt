@@ -1,0 +1,14 @@
+== pane read after fm-control exit
+ If this looks like a pi bug, /bug sends a report to the developers.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T/fm-unk-work.K7wbgR
+2.1%/272k (auto)                                                                                       gpt-5.5 • medium
+bash-5.3$
+== agent get
+{"agent":"pi","agent_status":"unknown","pane_id":"w1:p1"}
+== pane list
+{"pane_id":"w1:p1","agent_status":"unknown"}
+== real classifier (bin/backends/herdr.sh)
+pane_process_state=shell
+pane_agent_state=stale-agent

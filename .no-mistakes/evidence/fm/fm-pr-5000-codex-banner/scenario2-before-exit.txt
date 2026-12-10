@@ -1,0 +1,6 @@
+== lab session fm-lab-unk5709-8301-16869 pane w1:p1, pinned pi 1.3.0 running on Codex usage-limit banner (see scenario2-herdr-lab-pane-banner.txt)
+== herdr pane report-agent --agent pi --state unknown
+agent get: {"agent":"pi","agent_status":"unknown"}
+== real classifier (bin/backends/herdr.sh)
+pane_process_state=agent
+pane_agent_state=live
