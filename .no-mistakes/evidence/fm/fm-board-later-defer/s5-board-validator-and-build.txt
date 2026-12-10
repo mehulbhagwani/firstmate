@@ -1,0 +1,16 @@
+=== S5 board validator: defer_until refusals (real fm-bearings-board.sh build) ===
+[past] rc=1 :: fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.xyOIxR/bad-past.json
+[badday] rc=1 :: fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.xyOIxR/bad-badday.json
+[datetime] rc=1 :: fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.xyOIxR/bad-datetime.json
+[today] rc=1 :: fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.xyOIxR/bad-today.json
+[nondecision] rc=1 :: fm-bearings-board: board data does not satisfy fm-bearings-board.v1: /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.xyOIxR/bad-nondecision.json
+(no board written by refused builds)
+=== valid build with dated decision option ===
+board: /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.xyOIxR/.lavish/bearings-board.html
+session:
+  status: opened
+session: live
+served: /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.xyOIxR/.lavish/bearings-board.html
+bound: lavish-8cafab9abca2417a
+armed: lavish-8cafab9abca2417a
+rc=0

@@ -1,0 +1,61 @@
+=== S2 AFTER (target 895ea08): captured board 'later' answer -> fm-procevent-lavish answers -> fm-captain-hold answers ===
+--- captured result (payload queued by the real board in Chrome) ---
+session:
+  status: feedback
+  session_ended: false
+prompts[1]{tag,text,prompt}:
+  "choice","Deployment route -> later - after the release","Context data: {\"schema\":\"fm-bearings-answer.v1\",\"question\":\"sample-route-call\",\"selection\":\"later\",\"note\":\"after the release\",\"close\":\"release\",\"defer_until\":\"2099-07-20\"}"
+--- before: hold record ---
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: "-"
+  body: "Captain hold set: 2026-12-10T11:51:00Z"
+--- Bearings snapshot before answer ---
+{"captains_call_ids":["sample-route-call"],"gate_ids":["sample-base-call"]}
+$ fm-procevent-lavish.sh answers board.result   (TAB shown as <TAB>)
+sample-route-call<TAB>later<TAB>Deployment route -> later - after the release<TAB>release<TAB>2099-07-20
+$ fm-captain-hold.sh answers --source "captured board result" < answers.tsv
+deferred: sample-route-call until 2099-07-20
+answers: deferred=1
+answers: closed=0 skipped=0
+rc=0
+--- after: task record (hold reason decoded) ---
+task:
+  id: sample-route-call
+  title: Deployment route
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "Choose the deployment route:\nA (staged rollout) or B (direct rollout)?"
+  hold_kind: captain
+  hold_until: 2099-07-20
+  kind: captain
+  repo: sample
+  priority: "-"
+  created: 2026-12-10
+  closed: "-"
+  deps: none
+  links: none
+  body: "Captain hold set: 2026-12-10T11:51:00Z\n\nCaptain hold deferred until: 2099-07-20\nCaptain answered this call through captured board result.\nTask: sample-route-call\nAnswer: later\nAnswer as shown to the captain: Deployment route -> later - after the release"
+--- Bearings snapshot now: Captain's Call vs Charted Next ---
+{
+  "captains_call_ids": [],
+  "charted_next_gates": [
+    {
+      "id": "sample-route-call",
+      "reason": "until 2099-07-20: Choose the deployment …"
+    }
+  ]
+}
+--- Bearings snapshot when due (FM_BEARINGS_NOW=2099-07-20T12:00:00Z) ---
+{
+  "captains_call": [
+    {
+      "id": "sample-route-call",
+      "question": "Deployment route: Choose the deployment route:\nA (staged rollout) or B (direct rollout)?"
+    }
+  ],
+  "charted_next_gate_ids": []
+}

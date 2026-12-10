@@ -1,0 +1,28 @@
+=== S1 BEFORE (base 9647015): board 'later' answer through keyed intake ===
+$ fm-captain-hold.sh hold sample-base-call --title "Deployment route" --reason "Staged rollout (A) or direct rollout (B)?"
+sample-base-call
+$ printf "sample-base-call	later	Revisit after the release		2099-07-20
+" | fm-captain-hold.sh answers --source board
+skipped: sample-base-call (unknown close mode  2099-07-20)
+answers: closed=0 skipped=1
+rc=1
+$ tasks-axi show sample-base-call --full | grep state/held/hold
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: "-"
+$ fm-captain-hold.sh hold sample-base-call --reason ... --until 2099-07-20   (the documented follow-up)
+sample-base-call
+rc=0
+=== S1b BEFORE (base 9647015): issue 7854 path - 'later' answer then documented hold --until ===
+sample-base-later
+closed: sample-base-later
+answers: closed=1 skipped=0
+rc=0
+  state: done
+  held: no
+  hold_kind: captain
+  hold_until: "-"
+$ fm-captain-hold.sh hold sample-base-later ... --until 2099-07-20
+fm-captain-hold: task sample-base-later is already closed; a new captain call needs its own task
+rc=1

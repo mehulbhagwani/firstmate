@@ -1,0 +1,63 @@
+=== S3 replay of the same captured result keeps one deferral note ===
+deferred: sample-route-call until 2099-07-20
+answers: deferred=1
+answers: closed=0 skipped=0
+rc=0
+RESULT: task record byte-identical after replay
+deferral notes in body: 1
+
+=== S4 invalid deferral dates are skipped and never downgrade to a close ===
+skipped: sample-route-call (deferral must be a future YYYY-MM-DD date)
+answers: closed=0 skipped=1
+  [2000-01-01] rc=1
+skipped: sample-route-call (deferral must be a future YYYY-MM-DD date)
+answers: closed=0 skipped=1
+  [2026-12-10] rc=1
+skipped: sample-route-call (deferral must be a future YYYY-MM-DD date)
+answers: closed=0 skipped=1
+  [2099-02-29] rc=1
+skipped: sample-route-call (deferral must be a future YYYY-MM-DD date)
+answers: closed=0 skipped=1
+  [2099-7-20] rc=1
+skipped: sample-route-call (deferral must be a future YYYY-MM-DD date)
+answers: closed=0 skipped=1
+  [nonsense] rc=1
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: 2099-07-20
+
+=== S4b away posture: a dated release-mode card defers instead of being refused ===
+refused: sample-away-call (the away-posture record exists, and a captain hold is released only by the captain in an attended session; retry --release after the return archives the record)
+answers: closed=0 skipped=1
+  undated release rc=1
+deferred: sample-away-call until 2099-08-01
+answers: deferred=1
+answers: closed=0 skipped=0
+  dated rc=0
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: 2099-08-01
+
+=== S4c a dated option cannot reopen a closed task; an undated 'later' still closes ===
+closed: sample-prose-later
+answers: closed=1 skipped=0
+  rc=0
+skipped: sample-prose-later (already closed)
+answers: closed=0 skipped=1
+  rc=1
+  state: done
+  held: no
+  hold_until: "-"
+
+=== S4d adapter refuses a deferral on a reconcile selection and on legacy-shape captures ===
+session:
+  status: feedback
+  session_ended: false
+prompts[2]{tag,text,prompt}:
+  "choice","x","Context data: {\"schema\":\"fm-bearings-answer.v1\",\"question\":\"sample-away-call\",\"selection\":\"reconcile\",\"note\":\"\",\"defer_until\":\"2099-07-20\"}"
+  "choice","y","Context data: {\"question\":\"sample-route-call\",\"answer\":\"later\",\"defer_until\":\"2099-07-20\"}"
+$ fm-procevent-lavish.sh answers forged.result
+  rc=
+forged capture -> rows emitted: [] rc=0
