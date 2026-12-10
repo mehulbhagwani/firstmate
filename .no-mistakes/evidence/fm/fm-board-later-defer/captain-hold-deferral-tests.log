@@ -1,0 +1,24 @@
+== test_board_answer_reaches_the_keyed_answer_intake
+ok - a board answer reaches the keyed-answer intake and wakes firstmate
+== test_board_later_answer_keeps_the_original_hold
+ok - a bound board later answer keeps the original captain hold with its date
+== test_board_deferral_invalidates_pr_policy
+ok - board deferrals invalidate prior PR close and release policies without changing the question
+== test_deferral_stopped_before_record_rejects_policy
+ok - a deferral stopped before its record leaves no PR policy that can settle the call
+== test_same_date_deferral_stopped_before_record_rejects_policy
+ok - a same-date deferral stopped before its record leaves no PR policy that can settle the call
+== test_failed_deferral_rehold_keeps_policy_usable
+ok - a failed deferral re-hold keeps the existing PR policy usable
+== test_failed_policy_move_refuses_deferral
+ok - a deferral whose PR policy cannot be moved aside changes nothing
+== test_deferral_replay_keeps_newer_policy_and_date
+ok - an exact deferral replay keeps a newer PR policy and a newer hold date
+== test_deferral_replay_publishes_current_date_to_parent
+ok - a deferral replay publishes the task's current date to the parent
+== test_policy_saved_in_old_shape_settles_unchanged_hold
+ok - a PR policy saved in the old shape still settles an unchanged hold
+== test_board_deferral_rechecks_hold_after_concurrent_release
+ok - a waiting board deferral cannot re-hold work released by a concurrent chat answer
+== test_deferral_leaves_captains_call_until_due
+ok - a deferred captain call leaves the live Captain's Call until its date and stays answerable

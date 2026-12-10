@@ -1,0 +1,79 @@
+## 1. Register a captain call
+$ fm-captain-hold.sh hold lab-route-call --title "Deployment route" --reason "Staged rollout or direct rollout?" --repo sample
+lab-route-call
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: "-"
+  closed: "-"
+  body: "Captain hold set: 2026-12-10T21:52:26Z"
+
+## 2. Captain picks the dated "later" option (keyed answer line: key, value, label, close-mode, defer_until)
+$ printf "lab-route-call	later	Revisit after the release		2099-07-20
+" | fm-captain-hold.sh answers --source "lab board result seq 1"
+deferred: lab-route-call until 2099-07-20
+answers: deferred=1
+answers: closed=0 skipped=0
+rc=0
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: 2099-07-20
+  closed: "-"
+  body: "Captain hold set: 2026-12-10T21:52:26Z\n\nCaptain hold deferred until: 2099-07-20\nCaptain answered this call through lab board result seq 1.\nTask: lab-route-call\nAnswer: later\nAnswer as shown to the captain: Revisit after the release"
+
+## 3. Bearings snapshot: call leaves Captain's Call and shows in Charted Next gates
+{"decisions_open":[],"gates":[{"id":"lab-route-call","reason":"until 2099-07-20: Staged rollout or dire…"}]}
+
+## 4. Snapshot on the due date: the call is back in Captain's Call with its original question
+[{"id":"lab-route-call","question":"Deployment route: Staged rollout or direct rollout?"}]
+
+## 5. Documented follow-up re-date still works on the same task
+$ fm-captain-hold.sh hold lab-route-call ... --until 2099-08-01
+lab-route-call
+rc=0
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: 2099-08-01
+  closed: "-"
+  body: "Captain hold set: 2026-12-10T21:52:26Z\n\nCaptain hold deferred until: 2099-07-20\nCaptain answered this call through lab board result seq 1.\nTask: lab-route-call\nAnswer: later\nAnswer as shown to the captain: Revisit after the release"
+
+## 6. Adversarial: replay the same delivery after the re-date (must not roll the date back)
+deferred: lab-route-call until 2099-07-20
+answers: deferred=1
+answers: closed=0 skipped=0
+rc=0
+  state: queued
+  held: yes
+  hold_kind: captain
+  hold_until: 2099-08-01
+  closed: "-"
+  body: "Captain hold set: 2026-12-10T21:52:26Z\n\nCaptain hold deferred until: 2099-07-20\nCaptain answered this call through lab board result seq 1.\nTask: lab-route-call\nAnswer: later\nAnswer as shown to the captain: Revisit after the release"
+
+## 7. Adversarial: invalid dates are refused and change nothing
+2000-01-01 rc=1
+2099-02-29 rc=1
+2099-7-20 rc=1
+nonsense rc=1
+  hold_until: 2099-08-01
+
+## 8. Control: an undated answer still closes its call
+closed: lab-plain-call
+answers: closed=1 skipped=0
+rc=0
+  state: done
+  held: no
+  hold_kind: captain
+  hold_until: "-"
+  closed: 2026-12-11
+
+## 9. Adversarial: a dated answer cannot reopen a closed call
+skipped: lab-plain-call (already closed)
+answers: closed=0 skipped=1
+rc=1
+  state: done
+  held: no
+  hold_kind: captain
+  hold_until: "-"
+  closed: 2026-12-11
