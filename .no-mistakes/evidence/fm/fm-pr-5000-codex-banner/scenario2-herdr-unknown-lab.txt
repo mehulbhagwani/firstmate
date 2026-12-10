@@ -1,0 +1,24 @@
+# pane pi binary: /tmp/fm-pi130.UFIK/node_modules/.bin/pi (1.3.0)
+# herdr herdr 0.9.5; pi 1.3.0; session fm-lab-piunk-52505
+# registration before report: {"agent":"pi","status":"idle"}
+# registration after report-agent --state unknown: {"agent":"pi","status":"unknown"}
+# visible screen (banner seen=1):
+#   design-taste-frontend, gh-axi, gnhf, headless, impeccable, kun, lavish, no-mistakes, quota-axi, security-audit, social,
+#   tasks-axi, vision, whathappened
+#    hello there
+#    Error: Codex error: The usage limit has been reached
+#    If this looks like a pi bug, /bug sends a report to the developers.
+#   ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+#   ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+#   /private/var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T/fm-piunk.3ja9L7/cwd
+#   2.1%/272k (auto)                                                                                       gpt-5.5 • medium
+# running pi: pane_agent_state=live agent_state=alive
+ok - running pinned pi with Herdr agent_status=unknown reads live/alive
+# composer on banner with unknown status: empty
+ok - Herdr composer read of the live banner pane with unknown status settles empty
+# registration after /quit: {"agent":"pi","status":"unknown"}
+# exited pi: process_state=shell pane_agent_state=stale-agent agent_state=dead
+# pane w1:p1 still exists: {"pane_id":"w1:p1"}
+ok - exited pinned pi with unknown registration reads stale-agent/dead and keeps its pane
+# lab fm-lab-piunk-52505 torn down
+exit=0
