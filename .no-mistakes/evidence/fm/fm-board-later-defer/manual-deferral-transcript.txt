@@ -1,0 +1,55 @@
+$ fm-captain-hold.sh hold sample-call --title "Deployment route" --reason "Staged or direct?" --repo sample
+sample-call
+$ fm-captain-hold.sh pr-policy sample-call https://github.com/sample/sample/pull/42 merged close
+pr-policy: sample-call https://github.com/sample/sample/pull/42 merged close
+policy file present: hold-pr-policy.json
+$ printf "sample-call\tlater\tRevisit after the release\t\t2099-07-20\n" | fm-captain-hold.sh answers --source "board demo"
+deferred: sample-call until 2099-07-20
+answers: deferred=1
+answers: closed=0 skipped=0
+rc=0
+policy dir after deferral: []
+$ tasks-axi show sample-call --full
+task:
+  id: sample-call
+  title: "Deployment route https://github.com/sample/sample/pull/42"
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: yes
+  hold_reason: "fm-hold-v1:U3RhZ2VkIG9yIGRpcmVjdD8="
+  hold_kind: captain
+  hold_until: 2099-07-20
+  kind: captain
+  repo: sample
+  priority: "-"
+  created: 2026-12-11
+  closed: "-"
+  deps: none
+  links: "pr:https://github.com/sample/sample/pull/42"
+  body: "Captain hold set: 2026-07-14T12:00:00Z\n\nCaptain hold deferred until: 2099-07-20\nCaptain answered this call through board demo.\nTask: sample-call\nAnswer: later\nAnswer as shown to the captain: Revisit after the release"
+$ bearings snapshot (now 2026-07-14): Captain's Call vs Charted Next gates
+{
+  "decisions_open": [],
+  "gates": [
+    {
+      "id": "sample-call",
+      "title": "Deployment route",
+      "blocked_by": "-",
+      "reason": "until 2099-07-20: Staged or direct?",
+      "owner": "(main)",
+      "filed": "2026-12-11"
+    }
+  ]
+}
+$ replay the same answer (must be a no-op)
+deferred: sample-call until 2099-07-20
+answers: deferred=1
+answers: closed=0 skipped=0
+replay: task unchanged
+$ follow-up chat re-hold with --until still accepted (issue 7854)
+sample-call
+rc=0
+  state: queued
+  hold_kind: captain
+  hold_until: 2099-08-01

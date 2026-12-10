@@ -1,0 +1,12 @@
+ok - a bound board later answer keeps the original captain hold with its date
+ok - board deferrals invalidate prior PR close and release policies without changing the question
+ok - a deferral stopped before its record leaves no PR policy that can settle the call
+ok - a same-date deferral stopped before its record leaves no PR policy that can settle the call
+ok - a failed deferral re-hold keeps the existing PR policy usable
+ok - a deferral whose PR policy cannot be moved aside changes nothing
+ok - an exact deferral replay keeps a newer PR policy and a newer hold date
+ok - a PR policy saved in the old shape still settles an unchanged hold
+ok - a waiting board deferral cannot re-hold work released by a concurrent chat answer
+ok - a board answer reaches the keyed-answer intake and wakes firstmate
+ok - a deferred captain call leaves the live Captain's Call until its date and stays answerable
+/bin/bash $R  66.63s user 27.15s system 97% cpu 1:36.60 total
