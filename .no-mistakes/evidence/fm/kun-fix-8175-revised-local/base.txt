@@ -1,0 +1,17 @@
+
+# first done report is observed
+$ bin/fm-crew-state.sh t1
+state: done · source: status-log · ready in branch fm/t1
+[exit 0] as expected
+
+# BASE CODE: land corrected B
+$ /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.1pOFh0/base/bin/fm-merge-local.sh t1
+error: branch fm/t1 differs from the recorded local done head; refusing
+[exit 1] as expected
+
+# BASE CODE: no approval route
+$ /var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T//fm-lab.1pOFh0/base/bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/base-x/words
+error: invalid local merge request
+[exit 2] as expected
+CHECK ok: main unchanged
+GROUP base: PASS

@@ -1,0 +1,22 @@
+
+# first done report is observed
+$ bin/fm-crew-state.sh t1
+state: done · source: status-log · ready in branch fm/t1
+[exit 0] as expected
+
+# six simultaneous approvals of B: 1 succeeded
+error: local revision approval refused: could not acquire lock $W/race-x~/.control-t1.lock
+error: local revision approval refused: could not acquire lock $W/race-x~/.control-t1.lock
+error: local revision approval refused: could not acquire lock $W/race-x~/.control-t1.lock
+error: local revision approval refused: could not acquire lock $W/race-x~/.control-t1.lock
+error: local revision approval refused: could not acquire lock $W/race-x~/.control-t1.lock
+recorded local revision approval for t1 at 0dafe82d53159434df7bd15ffba2c751934d81fa
+CHECK ok: one succeeded
+CHECK ok: one row
+
+# land B
+$ bin/fm-merge-local.sh t1
+merged fm/t1 into local main (44699589980bea0d2ff15732a038eb375ee5af1d -> 0dafe82) in $W/race-x/project
+[exit 0] as expected
+CHECK ok: main is B
+GROUP race: PASS

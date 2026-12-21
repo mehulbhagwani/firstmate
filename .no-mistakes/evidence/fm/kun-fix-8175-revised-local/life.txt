@@ -1,0 +1,55 @@
+
+# first done report is observed
+$ bin/fm-crew-state.sh t1
+state: done · source: status-log · ready in branch fm/t1
+[exit 0] as expected
+
+# land B before approval
+$ bin/fm-merge-local.sh t1
+error: branch fm/t1 differs from the recorded local done head; refusing
+[exit 1] as expected
+
+# readiness is withheld at B
+$ bin/fm-crew-state.sh t1
+state: blocked · source: status-log · local-only done head could not be recorded or differs from the recorded head; for an explicitly approved descendant use bin/fm-merge-local.sh --approve-revision
+[exit 0] as expected
+CHECK ok: observing done did not approve B
+
+# approve B
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/life-x/words
+recorded local revision approval for t1 at 0dafe82d53159434df7bd15ffba2c751934d81fa
+[exit 0] as expected
+CHECK ok: approval alone did not land
+
+# readiness after approval
+$ bin/fm-crew-state.sh t1
+state: done · source: status-log · ready in branch fm/t1
+[exit 0] as expected
+
+# land unapproved C
+$ bin/fm-merge-local.sh t1
+error: branch fm/t1 differs from the recorded local done head; refusing
+[exit 1] as expected
+
+# reuse B words for C
+$ bin/fm-merge-local.sh --approve-revision t1 59bcf1d1b39f73d2d2e696b5839fd1ed535a1012 $W/life-x/words
+error: local revision approval refused: approval file must contain the full commit ID 59bcf1d1b39f73d2d2e696b5839fd1ed535a1012
+[exit 1] as expected
+
+# approve C
+$ bin/fm-merge-local.sh --approve-revision t1 59bcf1d1b39f73d2d2e696b5839fd1ed535a1012 $W/life-x/words
+recorded local revision approval for t1 at 59bcf1d1b39f73d2d2e696b5839fd1ed535a1012
+[exit 0] as expected
+
+# land C
+$ bin/fm-merge-local.sh t1
+merged fm/t1 into local main (44699589980bea0d2ff15732a038eb375ee5af1d -> 59bcf1d) in $W/life-x/project
+[exit 0] as expected
+CHECK ok: main is exactly C
+CHECK ok: C file is in project checkout, tree clean
+CHECK ok: original pin still A, once
+-- stored records
+local_done_head=1ad8c09c16978ec60a72a99d824c59f4b276dd93
+local_revision_approval={"previous":"1ad8c09c16978ec60a72a99d824c59f4b276dd93","head":"0dafe82d53159434df7bd15ffba2c751934d81fa","at":"1797867378","approval":"Captain: approved, land 0dafe82d53159434df7bd15ffba2c751934d81fa\n"}
+local_revision_approval={"previous":"0dafe82d53159434df7bd15ffba2c751934d81fa","head":"59bcf1d1b39f73d2d2e696b5839fd1ed535a1012","at":"1797867385","approval":"Captain: approved, land 59bcf1d1b39f73d2d2e696b5839fd1ed535a1012\n"}
+GROUP life: PASS

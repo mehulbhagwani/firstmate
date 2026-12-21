@@ -1,0 +1,33 @@
+
+# first done report is observed
+$ bin/fm-crew-state.sh t1
+state: done · source: status-log · ready in branch fm/t1
+[exit 0] as expected
+
+# captain holds task
+$ bin/fm-captain-hold.sh hold t1 --reason check revision
+t1
+[exit 0] as expected
+
+# approve B while held
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/hold-x/words
+recorded local revision approval for t1 at 0dafe82d53159434df7bd15ffba2c751934d81fa
+[exit 0] as expected
+
+# land while held
+$ bin/fm-merge-local.sh t1
+error: task t1 is still held for the captain; release it before merging
+[exit 1] as expected
+CHECK ok: main unchanged
+
+# release hold
+$ bin/fm-captain-hold.sh answer t1 --decision-file $W/hold-x/words --release
+released: t1
+[exit 0] as expected
+
+# land B
+$ bin/fm-merge-local.sh t1
+merged fm/t1 into local main (44699589980bea0d2ff15732a038eb375ee5af1d -> 0dafe82) in $W/hold-x/project
+[exit 0] as expected
+CHECK ok: main is B
+GROUP hold: PASS

@@ -1,0 +1,38 @@
+
+# first done report is observed
+$ bin/fm-crew-state.sh t1
+state: done · source: status-log · ready in branch fm/t1
+[exit 0] as expected
+
+# approve B
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/tamper-x/words
+recorded local revision approval for t1 at 0dafe82d53159434df7bd15ffba2c751934d81fa
+[exit 0] as expected
+
+# land with edited previous head
+$ bin/fm-merge-local.sh t1
+error: missing or malformed local done head for task t1; report readiness before approval
+[exit 1] as expected
+
+# broken row must not fall back to A
+$ bin/fm-merge-local.sh t1
+error: missing or malformed local done head for task t1; report readiness before approval
+[exit 1] as expected
+
+# A is superseded by approved B
+$ bin/fm-merge-local.sh t1
+error: branch fm/t1 differs from the recorded local done head; refusing
+[exit 1] as expected
+CHECK ok: main unchanged
+
+# intact record lands B
+$ bin/fm-merge-local.sh t1
+merged fm/t1 into local main (44699589980bea0d2ff15732a038eb375ee5af1d -> 0dafe82) in $W/tamper-x/project
+[exit 0] as expected
+CHECK ok: main is B
+
+# approve after landing
+$ bin/fm-merge-local.sh --approve-revision t1 728c3a970b532fe311d8322700968d54ade83591 $W/tamper-x/words
+error: local revision approval refused: task t1 already landed on main
+[exit 1] as expected
+GROUP tamper: PASS

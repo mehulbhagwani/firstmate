@@ -1,0 +1,47 @@
+
+# first done report is observed
+$ bin/fm-crew-state.sh t1
+state: done · source: status-log · ready in branch fm/t1
+[exit 0] as expected
+
+# abbreviated ID
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d5315 $W/refuse-x/words
+error: revision approval requires a full commit ID
+[exit 2] as expected
+
+# symbolic ref
+$ bin/fm-merge-local.sh --approve-revision t1 fm/t1 $W/refuse-x/words
+error: revision approval requires a full commit ID
+[exit 2] as expected
+
+# missing approval file
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/refuse-x/none
+error: local revision approval refused: approval file must be readable text
+[exit 1] as expected
+
+# words without the ID
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/refuse-x/vague
+error: local revision approval refused: approval file must contain the full commit ID 0dafe82d53159434df7bd15ffba2c751934d81fa
+[exit 1] as expected
+
+# dirty worker
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/refuse-x/words
+error: local revision approval refused: worker checkout has uncommitted changes
+[exit 1] as expected
+
+# captain away
+$ bin/fm-merge-local.sh --approve-revision t1 0dafe82d53159434df7bd15ffba2c751934d81fa $W/refuse-x/words
+error: local revision approval refused: record the approval in an attended session
+[exit 1] as expected
+
+# rewritten history
+$ bin/fm-merge-local.sh --approve-revision t1 d3004e67c878c24fe6a94d8c407d563d358552a9 $W/refuse-x/words
+error: local revision approval refused: d3004e67c878c24fe6a94d8c407d563d358552a9 is not a strict descendant of 1ad8c09c16978ec60a72a99d824c59f4b276dd93
+[exit 1] as expected
+
+# rewritten history disguised by git replace
+$ bin/fm-merge-local.sh --approve-revision t1 d3004e67c878c24fe6a94d8c407d563d358552a9 $W/refuse-x/words
+error: local revision approval refused: d3004e67c878c24fe6a94d8c407d563d358552a9 is not a strict descendant of 1ad8c09c16978ec60a72a99d824c59f4b276dd93
+[exit 1] as expected
+CHECK ok: metadata byte-identical, main unchanged
+GROUP refuse: PASS
