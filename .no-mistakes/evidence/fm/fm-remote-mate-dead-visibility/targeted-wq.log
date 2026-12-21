@@ -1,0 +1,8 @@
+ok - watch liveness: a healthy secondmate cannot reset a prefixed secondmate's uncertainty
+ok - watch liveness: persistent inconclusive endpoints alert once and rearm after recovery
+tests/wake-helpers.sh: line 346:  5848 Killed: 9                  env PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_ROOT_OVERRIDE="$ROOT" FM_STATE_OVERRIDE="$dir/state" FM_CREW_STATE_BIN="$dir/fakebin/fm-crew-state.sh" TMUX='' FM_BACKEND=tmux FM_TMUX_CALL_LOG="$dir/tmux.log" FM_SECONDMATE_LIVENESS_SECS=1 FM_POLL=1 FM_SIGNAL_GRACE=0 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$@" "$WATCH" > "$dir/watch-$tag.out" 2> "$dir/watch-$tag.err"
+ok - watch liveness: acknowledging the queued alert after a pre-marker crash prevents a repeat
+ok - watch liveness: a new uncertain episode queues its own row while the earlier row is read but unacked
+ok - watch liveness: an unreachable remote secondmate is probed, preserved, and never failed over
+ok - watch liveness: a persistent unreadable remote probe alerts once and never fails over
+exit status: 0

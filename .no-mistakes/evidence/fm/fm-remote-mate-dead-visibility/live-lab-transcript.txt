@@ -1,0 +1,66 @@
+tmux socket: private=yes
+
+=== A. three uncertain probes give one alert
+PASS  watcher wakes on the uncertain mate
+check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+--- wake queue (after alert)
+1	check	secondmate-liveness-uncertain-ops-5jEOl7	check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+PASS  exactly one uncertainty row
+PASS  receipt names the current episode
+PASS  endpoint process untouched
+1797867077	1	check	secondmate-liveness-uncertain-ops-5jEOl7	check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+ack-through 1 -> exit 0
+--- wake queue (after ack)
+(empty)
+
+=== B. SIGKILL between wake append and receipt, ack, restart
+watcher exit: 137
+PASS  watcher was SIGKILLed
+PASS  receipt is absent after the crash
+episode: saOpXS
+--- wake queue (after crash)
+2	check	secondmate-liveness-uncertain-ops-saOpXS	check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+PASS  wake row is durable
+1797867084	2	check	secondmate-liveness-uncertain-ops-saOpXS	check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+ack-through 2 -> exit 0
+--- wake queue (after ack)
+(empty)
+PASS  ack recorded the receipt
+probe count 3 -> 7
+PASS  same episode, at least four more probes
+PASS  restarted watcher still running (no wake)
+--- wake queue (after restart)
+(empty)
+PASS  no repeated row
+
+=== C. recovery then new uncertainty alerts again
+PASS  a live agent clears episode and receipt
+PASS  watcher wakes for the new episode
+check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+--- wake queue (new episode)
+3	check	secondmate-liveness-uncertain-ops-6elY6j	check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+PASS  one row with a new token
+
+=== D. retire ops with its alert pending; ops-ui shares its prefix
+--- wake queue (before retirement)
+3	check	secondmate-liveness-uncertain-ops-6elY6j	check: secondmate ops liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+4	check	secondmate-liveness-uncertain-ops-ui-5kyPwr	check: secondmate ops-ui liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+PASS  both mates have a pending row
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>/lab
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+teardown ops complete (window firstmate:fm-ops, worktree <lab>/home-ops)
+teardown exit: 0
+PASS  teardown succeeds
+--- wake queue (after retirement)
+4	check	secondmate-liveness-uncertain-ops-ui-5kyPwr	check: secondmate ops-ui liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+PASS  no row for retired ops
+PASS  ops-ui row, episode and receipt survive
+PASS  ops markers, metadata and window are gone
+
+=== E. drain after retirement presents only the live mate
+1797867104	4	check	secondmate-liveness-uncertain-ops-ui-5kyPwr	check: secondmate ops-ui liveness remains ambiguous after 3 consecutive probes; endpoint was not changed
+ack-through 4 -> exit 0
+PASS  drain did not present retired ops
+
+RESULT: all checks passed
+lab removed: yes

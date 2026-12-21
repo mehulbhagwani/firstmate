@@ -1,0 +1,8 @@
+ok - uncertainty: prefixed secondmate IDs count, alert, and clear independently
+ok - uncertainty: a receipt with the text alerted does not suppress an episode
+ok - sweep: a confirmed-dead secondmate endpoint is killed and respawned
+ok - sweep: an already-live secondmate is untouched and distinguishable in verbose diagnostics
+ok - sweep: failed dead or missing recovery retains its cause and rearms uncertainty alerts
+ok - sweep: confirmed live remote endpoints rearm uncertainty while retaining route failures
+# all fm-secondmate-liveness tests passed
+exit status: 0

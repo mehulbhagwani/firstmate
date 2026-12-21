@@ -1,0 +1,17 @@
+ok - the fake ssh counts the reply source's reads apart from every other call
+spawned ios harness=codex kind=secondmate mode=secondmate yolo=off window=remote:ios worktree=/private/var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T/fm-remote-secondmate-e2e.d8BuTW/remote-home remote=remote-mac backend=herdr
+--- unreachable host: retirement must stop and keep the row
+teardown exit: 255
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+error: remote retirement completion is unknown; preserving the route and local records for same-host reconciliation
+ok - failed remote retirement keeps the route and its alert
+--- queue before retirement
+1	1	check	secondmate-liveness-uncertain-ios-D3d001	retired episode
+2	2	check	secondmate-liveness-uncertain-ios-ui-K33p00	live sibling episode
+teardown exit: 0
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+teardown ios complete (remote remote-mac:/private/var/folders/g5/lqsh9bhs4xg5rcnbh1gvkpb40000gn/T/fm-remote-secondmate-e2e.d8BuTW/remote-home)
+--- queue after retirement
+2	2	check	secondmate-liveness-uncertain-ios-ui-K33p00	live sibling episode
+ok - remote retirement removes only the retired mate's uncertainty state
+exit status: 0
