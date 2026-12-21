@@ -1,0 +1,47 @@
+[shard0] ok - changed-file selection stays conservative (never silent full suite)
+[shard0] ok - changed inheritance sender, receiver and counter select the focused generation contract
+[shard0] ok - Windows emulation exempts only synthetic POSIX modes
+[shard0] ok - timing markers and JSON artifact are valid
+[shard0] ok - a script that actually ran records no skip reason
+[shard0] ok - fm-test-run: family tern selects the tern suite and smoke test, and the lane coverage guard accepts them
+[shard0] ok - portable parallel lanes are fully hinted and packed within 5% of each other
+[shard0] ok - portable serial shard lanes refuse mismatched, out-of-range, and countless names
+[shard0] ok - an unclassified new test stays serial while the proven residual family runs concurrently
+[shard0] ok - --per-script-timeout-secs turns a hung script into a bounded failure
+[shard0] ok - Herdr CI family-run step times out at 20 min under a 75 min job backstop
+[shard1] ok - exact suite coverage: --all lists every tests/*.test.sh once
+[shard1] ok - a task marker refuses execution in the primary checkout and leaves worktrees and inspection alone
+[shard1] fm-test-run: no tests selected for changes vs HEAD (map is conservative; use --all for the complete suite)
+[shard1] ok - changed selection covers dependents, fails closed for live unmapped source, and accepts retired unconsumed source
+[shard1] ok - a plain script list defaults to bounded automatic concurrency without an automatic timeout
+[shard1] ok - aggregate exit reflects any script failure
+[shard1] ok - live guards are recorded as a capability class, not a bare env opt-in
+[shard1] ok - proven-isolated scheduling uses committed CI duration weights
+[shard1] ok - portable serial shards are a deterministic disjoint cover of the serial lane
+[shard1] ok - --jobs refuses non-proven / stateful selections
+[shard1] ok - a changed shared test fixture selects its readers while an unread tests/ path still refuses
+[shard1] ok - the automatic --changed bound gives the slow watcher suite at least 1500s
+[shard1] ok - aggregate-json merges lane timing artifacts
+[shard2] ok - family selection returns a proper subset of the suite
+[shard2] ok - runner and its documentation surfaces select their curated family, not just their contract owners
+[shard2] ok - a bin reference selects the referencing scripts, and consumers still select their curated families
+[shard2] ok - family proofs run concurrently only within separate family phases
+[shard2] ok - gate-skip accounting is honest and non-failing
+[shard2] ok - fail-on-gate-skip converts herdr-not-found into a hard failure
+[shard2] ok - family, all, changed, and script selections ignore parallel hints
+[shard2] ok - coverage guard bounds the unmeasured share and serial packing within fifteen minutes
+[shard2] ok - --jobs 2 is accepted on a portable parallel lane
+[shard2] ok - a changed T3 fake or adapter selects the suites that read it beyond backend-dispatch
+[shard2] ok - --max-wall-ms fails an over-budget run and refuses a malformed budget
+[shard2] ok - budget warn annotates 20-minute overruns and never fails the job
+[shard3] ok - single-script selection lists exactly that path
+[shard3] ok - shell line-ending policy selects runner coverage
+[shard3] ok - changed defaults to bounded automatic scheduling with serial override
+[shard3] ok - empty changed selection emits deterministic text and JSON summaries
+[shard3] ok - a gate skip records why it skipped
+[shard3] ok - exclude-family drops the named primary family after selection
+[shard3] ok - portable shard union, disjointness, and coverage guard hold
+[shard3] ok - serial packing accepts the exact budget, keeps an indivisible overflow, and refuses a multi-script overflow
+[shard3] ok - --jobs admits and schedules a family with a recorded concurrent proof
+[shard3] ok - a concurrent run starts the longest-hint script first
+[shard3] ok - jobs scheduler runs proven scripts; failure propagates; non-proven refused

@@ -1,0 +1,15 @@
+== composer exit=0 secs=76 ok=59
+== regression_oldrunner exit=1 secs=2 ok=0
+not ok - Pi adapter selects its live banner guard (missing: 'tests/fm-composer-pi-codex-banner-live-e2e.test.sh')
+== shard0 exit=0 secs=108 ok=11
+ok - --per-script-timeout-secs turns a hung script into a bounded failure
+== shard1 exit=0 secs=181 ok=12
+ok - changed selection covers dependents, fails closed for live unmapped source, and accepts retired unconsumed source
+ok - aggregate exit reflects any script failure
+== shard2 exit=0 secs=109 ok=12
+ok - gate-skip accounting is honest and non-failing
+ok - fail-on-gate-skip converts herdr-not-found into a hard failure
+ok - --max-wall-ms fails an over-budget run and refuses a malformed budget
+ok - budget warn annotates 20-minute overruns and never fails the job
+== shard3 exit=0 secs=552 ok=11
+ok - jobs scheduler runs proven scripts; failure propagates; non-proven refused

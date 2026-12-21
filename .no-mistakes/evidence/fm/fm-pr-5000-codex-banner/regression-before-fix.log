@@ -1,0 +1,12 @@
+not ok - Pi adapter selects its live banner guard (missing: 'tests/fm-composer-pi-codex-banner-live-e2e.test.sh')
+--- output ---
+tests/fm-backend.test.sh
+tests/fm-ask-user-authority.test.sh
+tests/fm-brief.test.sh
+tests/fm-cd-pretool-check.test.sh
+tests/fm-documentation-audiences.test.sh
+tests/fm-harness-adapter-references.test.sh
+tests/fm-test-isolation-proof.test.sh
+tests/fm-test-run.test.sh
+tests/fm-afk-pi-herdr-return-e2e.test.sh
+tests/fm-harness-adapter-instructions-live-e2e.test.sh

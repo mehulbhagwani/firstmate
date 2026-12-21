@@ -1,0 +1,37 @@
+$ bin/fm-test-run.sh --list --changed --base HEAD   # changed: bin/fm-composer-pi-adapter.sh  [with fix]
+exit=0 selected=145 guard_rows=1 matrix_rows=1
+  tests/fm-composer-ghost.test.sh
+  tests/fm-composer-lib.test.sh
+  tests/fm-composer-codex-idle-live-e2e.test.sh
+  tests/fm-composer-matrix-live-e2e.test.sh
+  tests/fm-host-mirror-live-e2e.test.sh
+  tests/fm-composer-pi-codex-banner-live-e2e.test.sh
+$ bin/fm-test-run.sh --list --changed --base HEAD   # changed: bin/fm-composer-lib.sh  [with fix]
+exit=0 selected=144 guard_rows=0 matrix_rows=1
+  tests/fm-composer-ghost.test.sh
+  tests/fm-composer-lib.test.sh
+  tests/fm-composer-codex-idle-live-e2e.test.sh
+  tests/fm-composer-matrix-live-e2e.test.sh
+  tests/fm-host-mirror-live-e2e.test.sh
+$ bin/fm-test-run.sh --list --changed --base HEAD   # changed: bin/fm-send.sh  [with fix]
+exit=0 selected=82 guard_rows=0 matrix_rows=0
+  tests/fm-composer-ghost.test.sh
+  tests/fm-composer-lib.test.sh
+$ bin/fm-test-run.sh --list --changed --base HEAD   # changed: bin/fm-composer-lib.sh bin/fm-composer-pi-adapter.sh  [with fix, both]
+exit=0 selected=145 guard_rows=1 matrix_rows=1
+  tests/fm-composer-ghost.test.sh
+  tests/fm-composer-lib.test.sh
+  tests/fm-composer-codex-idle-live-e2e.test.sh
+  tests/fm-composer-matrix-live-e2e.test.sh
+  tests/fm-host-mirror-live-e2e.test.sh
+  tests/fm-composer-pi-codex-banner-live-e2e.test.sh
+$ bin/fm-test-run.sh --list --changed --base HEAD   # changed: tests/fm-composer-pi-codex-banner-live-e2e.test.sh  [with fix, guard file itself]
+exit=0 selected=1 guard_rows=1 matrix_rows=0
+  tests/fm-composer-pi-codex-banner-live-e2e.test.sh
+$ bin/fm-test-run.sh --list --changed --base HEAD   # changed: bin/fm-composer-pi-adapter.sh  [runner before fix eb58057f]
+exit=0 selected=144 guard_rows=0 matrix_rows=1
+  tests/fm-composer-ghost.test.sh
+  tests/fm-composer-lib.test.sh
+  tests/fm-composer-codex-idle-live-e2e.test.sh
+  tests/fm-composer-matrix-live-e2e.test.sh
+  tests/fm-host-mirror-live-e2e.test.sh
