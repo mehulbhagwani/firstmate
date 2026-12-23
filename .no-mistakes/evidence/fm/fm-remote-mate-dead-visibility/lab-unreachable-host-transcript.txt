@@ -1,0 +1,12 @@
+== lab home: fm-lab.* (disposable, marked by bin/fm-lab-home.sh)
+== leg U: remote host unreachable (ssh exit 255) for well past the 3-probe bound
+  watcher still running after 6 probes (no wake)
+  watcher stdout: 
+  .secondmate-uncertain-episode-rsm1: (absent)
+  .secondmate-uncertain-alert-rsm1: (absent)
+  wake queue rows:
+    (empty)
+  rsm1.meta unchanged
+  registry route kept
+  no relaunch ledger
+  local tmux calls: 0

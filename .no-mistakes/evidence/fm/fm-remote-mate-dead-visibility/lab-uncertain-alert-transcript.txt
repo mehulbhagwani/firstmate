@@ -1,0 +1,41 @@
+== lab home: fm-lab.* (disposable, marked by bin/fm-lab-home.sh)
+== leg 1: remote state verb fails (ssh exit 1) on every probe
+  watcher exited rc=0 after 3 probes
+  watcher stdout:
+    check: secondmate rsm1 liveness remains unreadable after 3 consecutive probes; endpoint was not changed
+  .secondmate-uncertain-episode-rsm1: unreadable 3 4q3QnZ
+  .secondmate-uncertain-alert-rsm1: 4q3QnZ
+  wake queue rows:
+    1798019504	1	check	secondmate-liveness-uncertain-rsm1-4q3QnZ	check: secondmate rsm1 liveness remains unreadable after 3 consecutive probes; endpoint was not changed
+  rsm1.meta unchanged
+  no relaunch ledger
+  local tmux calls: 0
+== drain the wake and post its ack (the firstmate handling boundary)
+  drain stdout:
+    1798019504	1	check	secondmate-liveness-uncertain-rsm1-4q3QnZ	check: secondmate rsm1 liveness remains unreadable after 3 consecutive probes; endpoint was not changed
+  drain asked: ack-through=1 generation=84648.1798019505.arTV9x
+  ack rc=0
+  .secondmate-uncertain-episode-rsm1: unreadable 3 4q3QnZ
+  .secondmate-uncertain-alert-rsm1: 4q3QnZ
+  wake queue rows:
+    (empty)
+== leg 2: same episode keeps failing; must stay silent
+  watcher still running after 5 more probes (no repeat wake)
+  .secondmate-uncertain-episode-rsm1: unreadable 8 4q3QnZ
+  .secondmate-uncertain-alert-rsm1: 4q3QnZ
+  wake queue rows:
+    (empty)
+== leg 3: endpoint reads alive; episode must reset
+  watcher exited rc=0: check: rearm-resurface
+  .secondmate-uncertain-episode-rsm1: (absent)
+  .secondmate-uncertain-alert-rsm1: (absent)
+  wake queue rows:
+    (empty)
+== leg 4: endpoint fails again; a NEW episode must alert under its own key
+  watcher exited rc=0 after 3 probes
+  watcher stdout:
+    check: secondmate rsm1 liveness remains unreadable after 3 consecutive probes; endpoint was not changed
+  .secondmate-uncertain-episode-rsm1: unreadable 3 6s7gQ9
+  .secondmate-uncertain-alert-rsm1: 6s7gQ9
+  wake queue rows:
+    1798019522	2	check	secondmate-liveness-uncertain-rsm1-6s7gQ9	check: secondmate rsm1 liveness remains unreadable after 3 consecutive probes; endpoint was not changed
