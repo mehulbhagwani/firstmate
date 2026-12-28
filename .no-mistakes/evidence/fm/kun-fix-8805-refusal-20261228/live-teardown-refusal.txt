@@ -1,0 +1,43 @@
+Lab home: disposable fm-lab (bin/fm-lab-home.sh create), markdown backlog, scout lab-keyed-scout with data/lab-keyed-scout/report.md
+
+### Scenario A: finished scout, no inventory, no open decisions
+$ FM_HOME=<lab> bin/fm-teardown.sh lab-keyed-scout
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-captain-hold: origin lab-keyed-scout has no completed captain-call inventory
+REFUSED: scout task lab-keyed-scout has not passed the captain-call completion gate.
+No captain-call inventory is recorded for lab-keyed-scout yet.
+After reviewing the report, record it: bin/fm-captain-hold.sh complete lab-keyed-scout --none, or complete lab-keyed-scout <call-id>... for the captain-held tasks.
+[exit 1]
+
+### Scenario B: seven open keyed decisions appended to state/lab-keyed-scout.status
+$ FM_HOME=<lab> bin/fm-teardown.sh lab-keyed-scout
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+fm-captain-hold: origin lab-keyed-scout has no completed captain-call inventory
+REFUSED: scout task lab-keyed-scout has not passed the captain-call completion gate.
+Open captain decisions block it (7):
+  lab-q1: should lab option 1 ship?
+  lab-q2: should lab option 2 ship?
+  lab-q3: should lab option 3 ship?
+  lab-q4: should lab option 4 ship?
+  lab-q5: should lab option 5 ship?
+  ... and 2 more in state/lab-keyed-scout.status
+Answer one with the captain's words: bin/fm-send.sh lab-keyed-scout --resolve-key <key> "<captain's answer>"
+Or hold each for the captain and record the inventory:
+  bin/fm-captain-hold.sh hold <call-id> --title "<title>" --reason "<question>" --origin lab-keyed-scout
+  bin/fm-captain-hold.sh complete lab-keyed-scout <call-id>...
+No captain-call inventory is recorded for lab-keyed-scout yet.
+[exit 1]
+
+### Scenario C (read-only): status, meta, backlog hashes unchanged; report kept
+<lab>/state/lab-keyed-scout.status: OK
+<lab>/state/lab-keyed-scout.meta: OK
+<lab>/data/backlog.md: OK
+report.md
