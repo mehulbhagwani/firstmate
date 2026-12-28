@@ -1,0 +1,156 @@
+$ bin/fm-lab-home.sh create {run-worktree}/.fm-test-lpztca15/home
+{run-worktree}/.fm-test-lpztca15/home
+exit 0
+$ tmux -S /proc/4061504/fd/3/fm-lab -f /dev/null new-session -d -P -F '#{pane_id}' -x 120 -y 30 -s fm-lab -n worker -c {run-worktree}/.fm-test-lpztca15/home/projects/worker /usr/bin/sleep 600
+%0
+exit 0
+
+== Readiness and record-only approval ==
+$ bin/fm-crew-state.sh local-task
+state: done · source: status-log · ready in branch fm/local-task
+exit 0
+$ bin/fm-crew-state.sh local-task
+state: blocked · source: status-log · local-only done head could not be recorded or differs from the recorded head; for an explicitly approved descendant use bin/fm-merge-local.sh --approve-revision
+exit 0
+$ bin/fm-merge-local.sh local-task
+  [Firstmate reported the expected lab watcher warning.]
+error: branch fm/local-task differs from the recorded local done head; refusing
+exit 1
+$ bin/fm-merge-local.sh --approve-revision local-task 25912ae88a96e482367ebc07d8b7aa284cdf294b {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+recorded local revision approval for local-task at 25912ae88a96e482367ebc07d8b7aa284cdf294b
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+exit 0
+$ git -C {run-worktree}/.fm-test-lpztca15/home/projects/alpha rev-parse refs/heads/main
+9f6d31bab7afe2808c8467bddd6a59fe11c19744
+exit 0
+$ bin/fm-crew-state.sh local-task
+state: done · source: status-log · ready in branch fm/local-task
+exit 0
+$ bin/fm-fleet-snapshot.sh --secondmate-home-summary [selected fields]
+{"valid": true, "invalidity": {"kind": null, "ids": []}, "active_children": [], "endpoints": [{"id": "local-task", "state": "done"}]}
+$ bin/fm-fleet-view.sh [task row]
+| local-task | done / status-log | ship | alpha | tmux | present | - | {run-worktree}/.fm-test-lpztca15/home/projects/worker | bin/fm-peek.sh fm-local-task |
+
+== Exact words, eligibility, and locks ==
+$ bin/fm-merge-local.sh --approve-revision local-task be4e646dd8bf {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+error: revision approval requires a full commit ID
+exit 2
+Task record and Git refs unchanged.
+$ bin/fm-merge-local.sh --approve-revision local-task be4e646dd8bff9fa634d7cd48038d9089e5c0939 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: approval file must contain the full commit ID be4e646dd8bff9fa634d7cd48038d9089e5c0939
+exit 1
+Task record and Git refs unchanged.
+$ bin/fm-merge-local.sh --approve-revision local-task be4e646dd8bff9fa634d7cd48038d9089e5c0939 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: worker checkout has uncommitted changes
+exit 1
+Task record and Git refs unchanged.
+$ bin/fm-merge-local.sh --approve-revision local-task be4e646dd8bff9fa634d7cd48038d9089e5c0939 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: record the approval in an attended session
+exit 1
+Task record and Git refs unchanged.
+$ bin/fm-merge-local.sh --approve-revision local-task be4e646dd8bff9fa634d7cd48038d9089e5c0939 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: could not acquire lock {run-worktree}/.fm-test-lpztca15/home/state/.meta-local-task.lock
+exit 1
+Task record and Git refs unchanged.
+$ bin/fm-merge-local.sh --approve-revision local-task be4e646dd8bff9fa634d7cd48038d9089e5c0939 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: worker checkout does not point at be4e646dd8bff9fa634d7cd48038d9089e5c0939
+exit 1
+Task record and Git refs unchanged.
+$ bin/fm-merge-local.sh --approve-revision local-task 25912ae88a96e482367ebc07d8b7aa284cdf294b {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: branch fm/local-task does not point at 25912ae88a96e482367ebc07d8b7aa284cdf294b
+exit 1
+Task record and Git refs unchanged.
+$ bin/fm-merge-local.sh --approve-revision local-task fdcd71abbecc9dff219f32e82f2ce4318ea43e40 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: fdcd71abbecc9dff219f32e82f2ce4318ea43e40 is not a strict descendant of 25912ae88a96e482367ebc07d8b7aa284cdf294b
+exit 1
+Task record and Git refs unchanged.
+
+== Chained approvals and damaged record ==
+$ bin/fm-merge-local.sh local-task
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: branch fm/local-task differs from the recorded local done head; refusing
+exit 1
+$ bin/fm-crew-state.sh local-task
+state: blocked · source: status-log · local-only done head could not be recorded or differs from the recorded head; for an explicitly approved descendant use bin/fm-merge-local.sh --approve-revision
+exit 0
+$ bin/fm-merge-local.sh --approve-revision local-task be4e646dd8bff9fa634d7cd48038d9089e5c0939 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+recorded local revision approval for local-task at be4e646dd8bff9fa634d7cd48038d9089e5c0939
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+exit 0
+$ git -C {run-worktree}/.fm-test-lpztca15/home/projects/alpha rev-parse refs/heads/main
+9f6d31bab7afe2808c8467bddd6a59fe11c19744
+exit 0
+{
+  "original_pin": "55b90e8132effd28fe5a3a68b03a4510c21e9448",
+  "approvals": [
+    {
+      "previous": "55b90e8132effd28fe5a3a68b03a4510c21e9448",
+      "head": "25912ae88a96e482367ebc07d8b7aa284cdf294b",
+      "at": "1798454400",
+      "approval": "Approved for local landing (25912ae88a96e482367ebc07d8b7aa284cdf294b).\n\nFixture approval.\n"
+    },
+    {
+      "previous": "25912ae88a96e482367ebc07d8b7aa284cdf294b",
+      "head": "be4e646dd8bff9fa634d7cd48038d9089e5c0939",
+      "at": "1798454424",
+      "approval": "Approved for local landing (be4e646dd8bff9fa634d7cd48038d9089e5c0939).\n\nFixture approval.\n"
+    }
+  ]
+}
+$ bin/fm-crew-state.sh local-task
+state: blocked · source: status-log · local-only done head could not be recorded or differs from the recorded head; for an explicitly approved descendant use bin/fm-merge-local.sh --approve-revision
+jq: error (at <stdin>:1): Unfinished JSON term at EOF at line 1, column 8 (while parsing '{"head":')
+exit 0
+$ bin/fm-merge-local.sh local-task
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+jq: error (at <stdin>:1): Unfinished JSON term at EOF at line 1, column 8 (while parsing '{"head":')
+error: missing or malformed local done head for task local-task; report readiness before approval
+exit 1
+$ git -C {run-worktree}/.fm-test-lpztca15/home/projects/alpha rev-parse refs/heads/main
+9f6d31bab7afe2808c8467bddd6a59fe11c19744
+exit 0
+$ bin/fm-crew-state.sh local-task
+state: done · source: status-log · ready in branch fm/local-task
+exit 0
+
+== Held task, exact landing, and already-landed guard ==
+$ bin/fm-captain-hold.sh hold local-task --reason 'Wait for landing approval'
+local-task
+exit 0
+$ bin/fm-merge-local.sh local-task
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: task local-task is still held for the captain; release it before merging
+exit 1
+$ git -C {run-worktree}/.fm-test-lpztca15/home/projects/alpha rev-parse refs/heads/main
+9f6d31bab7afe2808c8467bddd6a59fe11c19744
+exit 0
+$ bin/fm-captain-hold.sh answer local-task --decision-file {run-worktree}/.fm-test-lpztca15/home/data/approval.txt --release
+released: local-task
+exit 0
+$ bin/fm-merge-local.sh local-task
+merged fm/local-task into local main (9f6d31bab7afe2808c8467bddd6a59fe11c19744 -> be4e646) in {run-worktree}/.fm-test-lpztca15/home/projects/alpha
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+exit 0
+$ git -C {run-worktree}/.fm-test-lpztca15/home/projects/alpha rev-parse refs/heads/main
+be4e646dd8bff9fa634d7cd48038d9089e5c0939
+exit 0
+Landed file: Second revision
+$ bin/fm-fleet-snapshot.sh --secondmate-home-summary [selected fields]
+{"valid": false, "invalidity": {"kind": "terminal_in_flight", "ids": ["local-task"]}, "active_children": [], "endpoints": [{"id": "local-task", "state": "done"}]}
+$ bin/fm-merge-local.sh --approve-revision local-task b1603bb51da50ece61247272770ae9332c831872 {run-worktree}/.fm-test-lpztca15/home/data/approval.txt
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local revision approval refused: task local-task already landed on main
+exit 1
+Task record and Git refs unchanged.
+$ git -C {run-worktree}/.fm-test-lpztca15/home/projects/alpha rev-parse refs/heads/main
+be4e646dd8bff9fa634d7cd48038d9089e5c0939
+exit 0
+$ tmux -S /proc/4061504/fd/3/fm-lab kill-server
+exit 0

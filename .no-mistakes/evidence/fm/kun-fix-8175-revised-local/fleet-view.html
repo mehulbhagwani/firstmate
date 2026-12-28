@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firstmate Fleet View</title>
+<style>
+body { margin: 2rem auto; padding: 0 1rem; max-width: 80rem; color: #1b2634; background: #fff; font: 1rem/1.5 system-ui, sans-serif; }
+table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+td, th { padding: 0.6rem; border: 1px solid #c9d3de; text-align: left; overflow-wrap: anywhere; }
+th { background: #eef3f8; }
+td:nth-child(8) { max-width: 18rem; }
+</style>
+</head>
+<body>
+<h1>Fleet View</h1>
+<p>Schema: fm-fleet-snapshot.v1
+Home: {run-worktree}/.fm-test-lpztca15/home</p>
+<h2>Under Way</h2>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Current</th>
+<th>Kind</th>
+<th>Repo/Project</th>
+<th>Backend</th>
+<th>Endpoint</th>
+<th>Artifact</th>
+<th>Path</th>
+<th>Watch / return channel</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>local-task</td>
+<td>done / status-log</td>
+<td>ship</td>
+<td>alpha</td>
+<td>tmux</td>
+<td>present</td>
+<td>-</td>
+<td>{run-worktree}/.fm-test-lpztca15/home/projects/worker</td>
+<td>bin/fm-peek.sh fm-local-task</td>
+</tr>
+</tbody>
+</table>
+<h2>Queued</h2>
+<p>No queued backlog records found.</p>
+<h2>Done</h2>
+<p>No done backlog records found.</p>
+<h2>Secondmates</h2>
+<p>For kind=secondmate, bearings selects validated structured state from that registered home; parent events and bounded terminal evidence are fallback-only supplements and never current-state authority.</p>
+</body>
+</html>
