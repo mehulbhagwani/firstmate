@@ -1,0 +1,14 @@
+{
+  "api_revision": 31
+}
+rex 1.0.1
+Rex transport reported by whoami: unix:///proc/399605/fd/9/rex.sock
+Pi 1.3.0, identity pi	working
+{"records":[{"state":"working","app":"pi","effective_app":"pi","updated_at":"2026-12-28T18:35:24.440125327+05:30","owner":{"pid":400317,"name":"node"}}]}
+foreground	400317	node	~/.local/opt/node/bin/node	pi
+Live screen verdict: cursorless=empty, ordinary=empty
+Rex transport reported by whoami: http://127.0.0.1:53861
+Pi 1.3.0, identity pi	working
+{"records":[{"state":"working","app":"pi","effective_app":"pi","updated_at":"2026-12-28T18:35:24.440125327+05:30","owner":{"pid":400317,"name":"node"}}]}
+foreground	400317	node	~/.local/opt/node/bin/node	pi
+Live screen verdict: cursorless=unknown, ordinary=unknown
