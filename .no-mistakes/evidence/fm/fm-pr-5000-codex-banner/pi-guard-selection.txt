@@ -1,0 +1,4 @@
+$ bin/fm-test-run.sh --list --family live-harness-optin
+tests/fm-composer-pi-codex-banner-live-e2e.test.sh
+$ bin/fm-test-run.sh --list --changed --base 9fdf7b980699566e0ab6b4e8fe6b6a2e33ade6cb
+tests/fm-composer-pi-codex-banner-live-e2e.test.sh

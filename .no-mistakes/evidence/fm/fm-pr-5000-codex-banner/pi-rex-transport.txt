@@ -1,0 +1,33 @@
+rex 1.0.1
+commit: fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0
+built: 2026-12-03T16:21:45Z
+api: revision 31 (supports 0 to 31)
+Pi 1.3.0
+Before prompt, Pi identity pi	idle
+Loopback provider request POST /codex/responses
+Rex pane after the error
+
+ Error: Codex error: The usage limit has been reached
+ If this looks like a pi bug, /bug sends a report to the developers.
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+{run-worktree}/.nm-pi-check/cw...
+0.6%/272k (auto)                                                                                        gpt-5.5 • medium
+Native status and process records
+{"records":[{"state":"error","app":"pi","effective_app":"pi","msg":"Codex error: The usage limit has been reached","updated_at":"2026-12-29T16:14:10.171064235+05:30","owner":{"pid":15134,"name":"node"}},{"id":"lab-stale","state":"working","app":"pi","effective_app":"pi","updated_at":"2026-12-29T16:14:10.169558952+05:30","owner":{"pid":15134,"name":"node"}}]}
+{"pid":15134,"argv0":"pi"}
+Rex foreground identity after provider error => pi	working (expected pi	working)
+Rex Unix socket proves server locality => unix:///proc/14044/cwd/.nm-pi-check/rex/live-14044.sock (expected unix:///proc/14044/cwd/.nm-pi-check/rex/live-14044.sock)
+Rex composer verdict through Unix socket => empty (expected empty)
+Rex TCP endpoint stays TCP => http://127.0.0.1:44469 (expected http://127.0.0.1:44469)
+Same stale Pi and real banner through TCP => unknown (expected unknown)
+Same stale Pi through TCP still supplies its identity => pi	working (expected pi	working)
+Both genuine and pasted banner rows are visible => 2 (expected 2)
+Rex identity stays stale working after paste => pi	working (expected pi	working)
+Rex normal composer verdict after paste => unknown
+Rex cursorless read rejects mismatched rules => unknown (expected unknown)
